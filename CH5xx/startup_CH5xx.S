@@ -1,24 +1,45 @@
 #include "../common/common.h"
+#include "../ch32fun/ch32uf2_timing.h"
 
-#if CH32UF2_CH570_572
+#if CH32UF2_CH5XX_LOADER
 
-/* The CH570/CH572 boot window is mapped to address zero. */
+/* The CH5xx boot window can be mapped to address zero. */
 .section .init,"ax",@progbits
 .global _start
 .global InterruptVector
 .option norvc
 _start:
 InterruptVector:
-    j reset_CH572
+#if CH32UF2_CH5XX_PHYSICAL_BOOT
+    j boot_physical
+#else
+    j reset_CH5xx
+#endif
 .option rvc
-    /* USB_IRQn is vector 22. All earlier exceptions go to the fault handler. */
+    /* CH571/CH573 use instructions in their vectors. The other targets use pointers. */
+#if CH32UF2_CH571_573
+    .option norvc
     .rept 21
-    .word fault_CH572
+    j fault_CH5xx
+    .endr
+    j USBFS_IRQHandler
+    .option rvc
+#else
+    .rept 21
+    .word fault_CH5xx
     .endr
     .word USBFS_IRQHandler
+#endif
 
-.section .text.startup_CH572,"ax",@progbits
-reset_CH572:
+.section .text.startup_CH5xx,"ax",@progbits
+#if CH32UF2_CH5XX_PHYSICAL_BOOT
+/* Hardware may first fetch from the boot alias at zero. Run the rest of the
+ * loader from the physical address so the application can use the same entry. */
+boot_physical:
+    lui t0, %hi(reset_CH5xx)
+    jr %lo(reset_CH5xx)(t0)
+#endif
+reset_CH5xx:
     .option push
     .option norelax
     la gp, __global_pointer$
@@ -46,8 +67,8 @@ reset_CH572:
 2:
     call main
 .balign 4
-fault_CH572:
-    j fault_CH572
+fault_CH5xx:
+    j fault_CH5xx
 
 copy_words:
     bgeu a1, a2, 2f
@@ -63,15 +84,23 @@ copy_words:
 /* Copied to CodeFlash address zero while an upload is in progress. The
  * manual-boot ROM configuration write must execute from SRAM.
  */
-.section .rodata.ch32uf2_recovery_ch572,"a",@progbits
+.section .rodata.ch32uf2_recovery_ch5xx,"a",@progbits
 .balign 4
-.global ch32uf2_recovery_ch572
-.global ch32uf2_recovery_ch572_end
-ch32uf2_recovery_ch572:
+.global ch32uf2_recovery_ch5xx
+.global ch32uf2_recovery_ch5xx_end
+ch32uf2_recovery_ch5xx:
+#if CH32UF2_CH5XX_PHYSICAL_BOOT
+    csrci mstatus, 8
+    li t0, 0x40001047
+    li t1, CH32UF2_CH5XX_ENTRY_REQUEST
+    sb t1, 0(t0)
+    lui t0, 0x78
+    jr t0
+#else
     .option push
     .option norelax
     la t0, 2f
-    la t1, ch32uf2_recovery_ch572_end
+    la t1, ch32uf2_recovery_ch5xx_end
     lui t2, 0x20000
     mv t3, t2
 1:
@@ -102,7 +131,8 @@ ch32uf2_recovery_ch572:
 3:
     j 3b
     .option pop
+#endif
     .balign 4
-ch32uf2_recovery_ch572_end:
+ch32uf2_recovery_ch5xx_end:
 
 #endif

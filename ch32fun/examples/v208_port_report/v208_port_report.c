@@ -12,7 +12,9 @@ int main(void) {
     ch32uf2_init();
 
     if ( !ch32uf2_installed() ) {
+
         printf("No CH32UF2 marker found.\r\n");
+
     } else {
 
         switch ( ch32uf2_usb_port() ) {
@@ -33,6 +35,6 @@ int main(void) {
 
     }
 
-    for (;;) {}
+    for (;;) { }
 
 }

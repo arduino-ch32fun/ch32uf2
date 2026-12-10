@@ -12,7 +12,7 @@ int main(void) {
     funGpioInitAll();
     funDigitalWrite(PA10, 1);
     funPinMode(PA10, GPIO_CFGLR_IN_PUPD);
-    
+
     USART1->CTLR1 |= USART_CTLR1_RE;
 
     printf("Send B to enter CH32UF2.\r\n");
@@ -20,15 +20,19 @@ int main(void) {
     for (;;) {
 
         if ( !(USART1->STATR & USART_FLAG_RXNE) ) {
+
             continue;
+
         }
 
         const uint8_t command = (uint8_t)USART1->DATAR;
 
         if ( command == 'B' && !ch32uf2_enter() ) {
-            printf("CH32UF2 marker not found.\r\n");
-        }
 
+            printf("CH32UF2 marker not found.\r\n");
+
+        }
+        
     }
 
 }

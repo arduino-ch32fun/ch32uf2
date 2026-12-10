@@ -39,11 +39,11 @@ int main(void) {
 
             last_blink = now;
             led_on = !led_on;
-            
+
             funDigitalWrite(CH32UF2_EXAMPLE_LED, led_on);
 
         }
-
+        
     }
 
 }

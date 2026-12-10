@@ -36,37 +36,42 @@ static const struct {
     uint8_t length;
     uint8_t type;
     uint16_t language;
-} language = {4, 3, 0x0409};
+}
+language = {4, 3, 0x0409};
 
 static const struct {
     uint8_t length;
     uint8_t type;
     uint16_t string[sizeof(CH32UF2_EXAMPLE_MANUFACTURER) / 2];
-} manufacturer = {sizeof(CH32UF2_EXAMPLE_MANUFACTURER), 3, CH32UF2_EXAMPLE_MANUFACTURER};
+}
+manufacturer = {sizeof(CH32UF2_EXAMPLE_MANUFACTURER), 3, CH32UF2_EXAMPLE_MANUFACTURER};
 
 static const struct {
     uint8_t length;
     uint8_t type;
     uint16_t string[sizeof(CH32UF2_EXAMPLE_PRODUCT) / 2];
-} product = {sizeof(CH32UF2_EXAMPLE_PRODUCT), 3, CH32UF2_EXAMPLE_PRODUCT};
+}
+product = {sizeof(CH32UF2_EXAMPLE_PRODUCT), 3, CH32UF2_EXAMPLE_PRODUCT};
 
 static const struct {
     uint8_t length;
     uint8_t type;
     uint16_t string[sizeof(CH32UF2_EXAMPLE_SERIAL) / 2];
-} serial_number = {sizeof(CH32UF2_EXAMPLE_SERIAL), 3, CH32UF2_EXAMPLE_SERIAL};
+}
+serial_number = {sizeof(CH32UF2_EXAMPLE_SERIAL), 3, CH32UF2_EXAMPLE_SERIAL};
 
 static const struct descriptor_list_struct {
     uint32_t lIndexValue;
-    const uint8_t *addr;
+    const uint8_t* addr;
     uint8_t length;
-} descriptor_list[] = {
+}
+descriptor_list[] = {
     {0x00000100, device_descriptor, sizeof(device_descriptor)},
     {0x00000200, config_descriptor, sizeof(config_descriptor)},
-    {0x00000300, (const uint8_t *)&language, 4},
-    {0x04090301, (const uint8_t *)&manufacturer, sizeof(CH32UF2_EXAMPLE_MANUFACTURER)},
-    {0x04090302, (const uint8_t *)&product, sizeof(CH32UF2_EXAMPLE_PRODUCT)},
-    {0x04090303, (const uint8_t *)&serial_number, sizeof(CH32UF2_EXAMPLE_SERIAL)}
+    {0x00000300, (const uint8_t*)&language, 4},
+    {0x04090301, (const uint8_t*)&manufacturer, sizeof(CH32UF2_EXAMPLE_MANUFACTURER)},
+    {0x04090302, (const uint8_t*)&product, sizeof(CH32UF2_EXAMPLE_PRODUCT)},
+    {0x04090303, (const uint8_t*)&serial_number, sizeof(CH32UF2_EXAMPLE_SERIAL)}
 };
 
 #define DESCRIPTOR_LIST_ENTRIES (sizeof(descriptor_list) / sizeof(descriptor_list[0]))

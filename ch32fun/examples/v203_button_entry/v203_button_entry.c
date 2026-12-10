@@ -17,7 +17,9 @@ int main(void) {
     for (;;) {
 
         if ( funDigitalRead(CH32UF2_EXAMPLE_BUTTON) ) {
+
             continue;
+
         }
 
         Delay_Ms(25);
@@ -32,7 +34,7 @@ int main(void) {
             }
 
         }
-
+        
     }
 
 }

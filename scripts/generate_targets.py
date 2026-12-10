@@ -11,8 +11,21 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 PART_CATALOG = "https://raw.githubusercontent.com/arduino-ch32fun/ch32_pin_data/refs/heads/main/all_parts.json"
 MODELS = {
-    "CH32H417", "CH32V103", "CH32V203", "CH32V208", "CH32V303", "CH32V305",
-    "CH32V307", "CH32V317", "CH32V467", "CH32X035", "CH570", "CH572",
+    "CH32H417",
+    "CH32V103",
+    "CH32V203",
+    "CH32V208",
+    "CH32V303",
+    "CH32V305",
+    "CH32V307",
+    "CH32V317",
+    "CH32V467",
+    "CH32X035",
+    "CH570",
+    "CH572",
+    "CH573",
+    "CH582",
+    "CH583",
 }
 
 # These are separate silicon or have no bonded USB data pins.
@@ -32,24 +45,41 @@ def memory(chip, model):
 
     # The pin catalog identifies packages. Loader memory limits come from the
     # silicon configurations, including the largest flash/smallest RAM split.
-    if model == "CH32V103":
-        return (32, 10, 0) if chip[9] == "6" else (64, 20, 0)
-    if model == "CH32V203":
-        if chip == "CH32V203RBT6":
-            return 160, 32, 1
-        return (32, 10, 0) if chip[9] == "6" else (64, 20, 0)
-    if model == "CH32V208":
-        return 160, 32, 1
-    if model in ("CH32V303", "CH32V305", "CH32V307", "CH32V317"):
-        return (128, 32, 0) if chip[9] == "B" else (288, 32, 1)
+
     if model == "CH32H417":
         return 960, 512, 0
+
+    if model == "CH32V103":
+        return (32, 10, 0) if chip[9] == "6" else (64, 20, 0)
+
+    if model == "CH32V203":
+
+        if chip == "CH32V203RBT6":
+            return 160, 32, 1
+
+        return (32, 10, 0) if chip[9] == "6" else (64, 20, 0)
+
+    if model == "CH32V208":
+        return 160, 32, 1
+
+    if model in ("CH32V303", "CH32V305", "CH32V307", "CH32V317"):
+        return (128, 32, 0) if chip[9] == "B" else (288, 32, 1)
+
     if model == "CH32V467":
         return 992, 200, 0
+
     if model == "CH32X035":
         return 62, 20, 0
+
     if model in ("CH570", "CH572"):
         return 240, 12, 0
+
+    if model == "CH573":
+        return (192 if chip == "CH573Q" else 448), 16, 0
+
+    if model in ("CH582", "CH583"):
+        return 448, 32, 0
+
     raise ValueError(f"No loader memory configuration for {chip}")
 
 
@@ -61,31 +91,49 @@ def controllers(chip, model, package):
         for function in pin.get("pin_functions", [])
     }
 
+    if model == "CH32H417":
+        # USBFS is absent on the 68-pin WEU6, which retains USBHS.
+        return ("hs",) if chip == "CH32H417WEU6" else ("fs", "hs")
+
+    if model == "CH32V103":
+        return ("fs",) if {"USBHDM", "USBHDP"} <= signals else ()
+
     if model == "CH32V203":
+
         if {"USBDM", "USBDP"} <= signals:
+
             return ("fsdev",)
+
         return ("fs",) if {"USBFS_DM", "USBFS_DP"} <= signals else ()
+
     if model == "CH32V208":
+
         return tuple(port for port, pair in (
             ("fs", {"USBFS_DM", "USBFS_DP"}),
             ("fsdev", {"USBDM", "USBDP"}),
         ) if pair <= signals)
+
     if model in ("CH32V303", "CH32V305", "CH32V307", "CH32V317"):
         # The catalog may list the FS pair as ordinary PA11/PA12 pins.
+
         bonded = {pin["pin_name"] for pin in package["pins"].values()}
         ports = []
+
         if {"PA11", "PA12"} <= bonded:
             ports.append("fs")
+
         if model != "CH32V303" and {"USBHS_DM", "USBHS_DP"} <= signals:
             ports.append("hs")
+
         return tuple(ports)
-    if model == "CH32H417":
-        # USBFS is absent on the 68-pin WEU6, which retains USBHS.
-        return ("hs",) if chip == "CH32H417WEU6" else ("fs", "hs")
+
     if model == "CH32V467":
         return tuple(port for port in ("usb1", "usb2") if {f"USBHS{port[-1]}_DM", f"USBHS{port[-1]}_DP"} <= signals)
-    required = {"USBHDM", "USBHDP"} if model == "CH32V103" else {"UDM", "UDP"}
-    return ("fs",) if required <= signals else ()
+
+    if model in ("CH573", "CH582", "CH583"):
+        return ("fs",) if {"UD+", "UD-"} <= signals else ()
+
+    return ("fs",) if {"UDM", "UDP"} <= signals else ()
 
 
 def generate(packages):
@@ -100,26 +148,34 @@ def generate(packages):
         lines.append("$(eval $(call target_config," + ",".join(map(str, fields)) + "))")
 
     for chip, package in sorted(packages.items()):
+
         model = re.match(r"CH(?:32[A-Z])?\d{3}", chip)
+
         if not model or model[0] not in MODELS:
             continue
+
         seen.add(model[0])
+
         if chip in UNSUPPORTED:
             lines.append(f"# {chip}: {UNSUPPORTED[chip]}.")
             continue
 
         flash, ram, variable = memory(chip, model[0])
         ports = controllers(chip, model[0], package)
+
         if not ports:
             raise ValueError(f"No bonded loader USB port for {chip}")
 
         for port in ports:
+
             target = chip.lower()
             needs_port_suffix = model[0] in {"CH32H417", "CH32V303", "CH32V305", "CH32V307", "CH32V317", "CH32V467"}
-            if needs_port_suffix or (model[0] == "CH32V208" and port == "fsdev"):
-                target += "_" + port
+
             if chip == "CH32H417QEU6":
                 target = "h417_" + port
+            elif needs_port_suffix or (model[0] == "CH32V208" and port == "fsdev"):
+                target += "_" + port
+
             add(target, chip, model[0], flash, ram, port, "", variable)
 
     if seen != MODELS:

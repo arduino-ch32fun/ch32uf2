@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "ch32fun.h"
 
-#if defined(CH32V20x) || defined(CH32V30x) || defined(CH32H41x) || defined(CH32V467)
+#if defined(CH32H41x) || defined(CH32V20x) || defined(CH32V30x) || defined(CH32V467)
 
 #define CH32UF2_FLASH_FAST_PAGE_SIZE 256U
 

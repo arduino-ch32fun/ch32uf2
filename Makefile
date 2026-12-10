@@ -117,31 +117,33 @@ pad_$(1) := --gap-fill 0xff --pad-to 0xd00
 endef
 $(foreach target,$(x035_targets),$(eval $(call x035_loader,$(target))))
 
-# The CH570/CH572 ROM code and data share flash. Keep the optimized whole-program
-# stage before the link so the 8 KiB limit is applied to the final native code.
-ch570_572_targets := $(filter ch570% ch572%,$(TARGETS))
-ch570_572_flags = $(common_flags) -DCH32UF2_FREESTANDING -Oz -msave-restore -mshorten-memrefs \
-    -march=rv32imc_zba_zbb_zbs_zicsr_zifencei -DCH57x -DCH5xx \
-    $(if $(filter ch570%,$(1)),-DCH570 -DMCU_PACKAGE=0,-DCH572 -DMCU_PACKAGE=2) \
-    -ICH570_CH572 -Icommon $($(1)_flags)
-ch570_572_sources := $(filter-out common/boards.c,$(classic_sources)) CH570_CH572/boards.c CH570_CH572/startup_CH572.S common/memory.c common/usb_backend_fs.c $(CH32FUN)/ch32fun.c
-ch570_572_objects = $(addprefix $(WORK_DIR)/$(1)/,$(addsuffix .o,$(notdir $(ch570_572_sources))))
+# Optimize the CH5xx loader before the final link so the system-region limit
+# applies to the native code.
+ch58x_targets := $(filter ch582% ch583%,$(TARGETS))
+ch5xx_physical_targets := $(filter ch573%,$(TARGETS)) $(ch58x_targets)
+ch5xx_targets := $(filter ch570% ch572%,$(TARGETS)) $(ch5xx_physical_targets)
+ch5xx_flags = $(common_flags) -DCH32UF2_FREESTANDING -Oz -msave-restore -mshorten-memrefs \
+    -march=$(if $(filter $(1),$(ch5xx_physical_targets)),rv32imac_zicsr_zifencei,rv32imc_zba_zbb_zbs_zicsr_zifencei) \
+    $(if $(filter $(1),$(ch58x_targets)),-DCH58x $(if $(filter ch583%,$(1)),-DCH583 -DMCU_PACKAGE=3,-DCH582 -DMCU_PACKAGE=2),-DCH57x $(if $(filter ch573%,$(1)),-DCH573 -DMCU_PACKAGE=$(if $(filter ch573q,$(1)),1,3),$(if $(filter ch570%,$(1)),-DCH570 -DMCU_PACKAGE=0,-DCH572 -DMCU_PACKAGE=2))) \
+    -ICH5xx -Icommon $($(1)_flags)
+ch5xx_sources := $(filter-out common/boards.c,$(classic_sources)) CH5xx/boards.c CH5xx/startup_CH5xx.S common/memory.c common/usb_backend_fs.c $(CH32FUN)/ch32fun.c
+ch5xx_objects = $(addprefix $(WORK_DIR)/$(1)/,$(addsuffix .o,$(notdir $(ch5xx_sources))))
 
-define ch570_572_object
+define ch5xx_object
 $(WORK_DIR)/$(1)/$(notdir $(2)).o: $(2) $(headers) Makefile $(TARGET_FILE) $(WORK_DIR)/options
 	@mkdir -p "$$(@D)"
-	$$(CC) $(call ch570_572_flags,$(1)) $(if $(filter CH570_CH572/boards.c,$(2)),-mno-save-restore) -c "$$<" -o "$$@"
+	$$(CC) $(call ch5xx_flags,$(1)) $(if $(filter CH5xx/boards.c,$(2)),-mno-save-restore) -c "$$<" -o "$$@"
 endef
-$(foreach target,$(ch570_572_targets),$(foreach source,$(ch570_572_sources),$(eval $(call ch570_572_object,$(target),$(source)))))
+$(foreach target,$(ch5xx_targets),$(foreach source,$(ch5xx_sources),$(eval $(call ch5xx_object,$(target),$(source)))))
 
-define ch570_572_loader
-$(WORK_DIR)/$(1)/optimized.o: $(call ch570_572_objects,$(1)) CH570_CH572/lto.ld
-	$$(CC) $(call ch570_572_flags,$(1)) -nostdlib -r -flinker-output=nolto-rel -fwhole-program -TCH570_CH572/lto.ld $(call ch570_572_objects,$(1)) -o "$$@"
+define ch5xx_loader
+$(WORK_DIR)/$(1)/optimized.o: $(call ch5xx_objects,$(1)) CH5xx/lto.ld
+	$$(CC) $(call ch5xx_flags,$(1)) -nostdlib -r -flinker-output=nolto-rel -fwhole-program -TCH5xx/lto.ld $(call ch5xx_objects,$(1)) -o "$$@"
 
 $(WORK_DIR)/$(1)/ch32uf2.elf: $(WORK_DIR)/$(1)/optimized.o common/boot.ld
-	$$(CC) $(call ch570_572_flags,$(1)) -fno-lto -nostdlib -Wl,--gc-sections,-Map,$$(@:.elf=.map),--defsym=__ram_size=$($(1)_ram),--defsym=__boot_origin=0,--defsym=__boot_size=8192,--defsym=__vector_align=4,--defsym=_start=InterruptVector -Tcommon/boot.ld "$$<" -lgcc -o "$$@"
+	$$(CC) $(call ch5xx_flags,$(1)) -fno-lto -nostdlib -Wl,--gc-sections,-Map,$$(@:.elf=.map),--defsym=__ram_size=$($(1)_ram),--defsym=__boot_origin=$(if $(filter $(1),$(ch5xx_physical_targets)),0x78000,0),--defsym=__boot_size=$(if $(filter $(1),$(ch5xx_physical_targets)),24576,8192),$(if $(filter ch573%,$(1)),--defsym=__ram_origin=0x20004000$(comma),)--defsym=__vector_align=4,--defsym=_start=InterruptVector -Tcommon/boot.ld "$$<" -lgcc -o "$$@"
 endef
-$(foreach target,$(ch570_572_targets),$(eval $(call ch570_572_loader,$(target))))
+$(foreach target,$(ch5xx_targets),$(eval $(call ch5xx_loader,$(target))))
 
 # Compile upstream startup without LTO on these parts. Its assembly owns
 # initialization and references C symbols by name.
@@ -152,7 +154,7 @@ $(WORK_DIR)/$(1)/ch32fun.o: $(CH32FUN)/ch32fun.c $(headers) Makefile $(TARGET_FI
 $(eval $(call loader,$(1),$(classic_sources) $(3) $(4) $(WORK_DIR)/$(1)/ch32fun.o,common/boot.ld,$(2),-nostdlib -Wl$(comma)--defsym=__ram_size=$($(1)_ram),-lgcc))
 endef
 
-classic_targets := $(filter-out $(v103_targets) $(x035_targets) $(ch570_572_targets) h417_% ch32h417% ch32v467%,$(TARGETS))
+classic_targets := $(filter-out $(v103_targets) $(x035_targets) $(ch5xx_targets) h417_% ch32h417% ch32v467%,$(TARGETS))
 v30_targets := $(filter ch32v30% ch32v317%,$(classic_targets))
 v20_targets := $(filter-out $(v30_targets),$(classic_targets))
 classic_flags = -Os $(march) -Icommon

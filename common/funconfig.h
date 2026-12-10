@@ -9,11 +9,11 @@
     #define FUNCONF_USE_HSE 0
     #define FUNCONF_SYSTEM_CORE_CLOCK CH32UF2_CPU_HZ
 
-#elif defined(CH57x)
+#elif defined(CH57x) || defined(CH58x)
 
     #define FUNCONF_OVERRIDE_STARTUP 1
 
-    // CH570/CH572 use a 32 MHz crystal to feed the fixed PLL and USB clock.
+    // CH57x and CH58x use a 32 MHz crystal to feed the fixed PLL and USB clock.
     // Use the already validated 20 MHz flash operating point for programming.
 
     #define FUNCONF_USE_HSI 0

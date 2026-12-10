@@ -21,13 +21,13 @@ static inline CH32UF2UsbPort ch32uf2_marker_port(uint32_t marker) {
 
     if ( (marker & 0x00ffffffUL) == CH32UF2_MARKER_SIGNATURE ) {
 
-        switch (marker >> 24) {
+        switch ( marker >> 24 ) {
             case CH32UF2_USB_PORT_FS:
                 return CH32UF2_USB_PORT_FS;
 
             case CH32UF2_USB_PORT_FSDEV:
                 return CH32UF2_USB_PORT_FSDEV;
-                
+
             case CH32UF2_USB_PORT_HS:
                 return CH32UF2_USB_PORT_HS;
 
@@ -36,14 +36,17 @@ static inline CH32UF2UsbPort ch32uf2_marker_port(uint32_t marker) {
 
             case CH32UF2_USB_PORT_USB2:
                 return CH32UF2_USB_PORT_USB2;
-                
+
         }
 
     }
-    
+
     return CH32UF2_USB_PORT_UNKNOWN;
+
 }
 
 static inline bool ch32uf2_marker_valid(uint32_t marker) {
+
     return marker == CH32UF2_MARKER_LEGACY || ch32uf2_marker_port(marker) != CH32UF2_USB_PORT_UNKNOWN;
+
 }

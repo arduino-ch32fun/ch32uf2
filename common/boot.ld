@@ -4,7 +4,7 @@ MEMORY
 {
 	FLASH (rx) : ORIGIN = DEFINED(__boot_origin) ? __boot_origin : 0x1fff8000,
                  LENGTH = DEFINED(__boot_size) ? __boot_size : 28K
-	RAM (xrw) : ORIGIN = 0x20000000, LENGTH = __RAM_SIZE
+	RAM (xrw) : ORIGIN = DEFINED(__ram_origin) ? __ram_origin : 0x20000000, LENGTH = __RAM_SIZE
 }
 
 ENTRY( _start )

@@ -6,29 +6,27 @@ CH32UF2 programs WCH microcontrollers from a USB mass-storage drive. The loader 
 
 The table covers families with native USB device hardware. Hardware results apply to the package and port listed. [UF2 family IDs](common/uf2_family_ids.h) include proposed assignments for future ports.
 
-| Family | CH32UF2 status |
-| --- | --- |
-| CH32H415 / CH32H416 / CH32H417 | H417QEU6 tested on FS and HS. MEU6 builds FS/HS and WEU6 builds HS. H415, H416 and SuperSpeed are pending. |
-| CH32L103 / CH32M103 | Pending. |
-| CH32M030 | Pending. |
-| CH32V103 | V103R8T6 tested on FS. All packages build the 2 KiB polling loader. Use BOOT0 for entry on C6T6. |
-| CH32V203 / CH32V205 / CH32V208 | V203C8T6 tested on FS. V208WBU6 tested on both FS controllers. V205 and V203CCT6 are pending. |
-| CH32V303 / CH32V305 / CH32V307 / CH32V317 | V305RBT6 and V307VCT6 tested on FS and HS. V303 FS and V317 FS/HS have builds awaiting hardware tests. |
-| CH32V407 / CH32V467 | V467WEU6 tested on USB1 and USB2 at FS and HS. V407 is pending. |
-| CH32X033 / CH32X035 | X035F8U6 tested with interrupt-driven FS. X035G8U6 was tested with the earlier polling loader and has an interrupt-driven build. X033 is pending. |
-| CH32X305 / CH32X315 | Pending. |
-| CH564 | Pending. |
-| CH565 / CH569 | Pending. |
-| CH570 / CH572 | CH572D interrupt-driven FS loader installed and tested with UF2 uploads. CH570D, CH570Q, CH572Q and CH572R have builds awaiting hardware tests. CH570E lacks bonded USB data pins. |
-| CH571 / CH573 | Pending. |
-| CH581 / CH582 / CH583 | Pending. |
-| CH584 / CH585 | Pending. |
-| CH586 / CH587 | Pending. |
-| CH591 / CH592 | Pending. |
-| CH595 | Pending. |
-| CH643 | Pending. |
-
-<a id="platformio-project"></a>
+| Family                                    | CH32UF2 status                                                                                |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------- |
+| CH32H415 / CH32H416 / CH32H417            | H417QEU6 tested on FS and HS. H415, H416 and SuperSpeed are pending.                          |
+| CH32L103 / CH32M103                       | Pending.                                                                                      |
+| CH32M030                                  | Pending.                                                                                      |
+| CH32V103                                  | V103R8T6 tested on FS. Use BOOT0 for entry on C6T6.                                           |
+| CH32V203 / CH32V205 / CH32V208            | V203C8T6 tested on FS. V208WBU6 tested on both FS controllers. V205 and V203CCT6 are pending. |
+| CH32V303 / CH32V305 / CH32V307 / CH32V317 | V305RBT6 and V307VCT6 tested on FS and HS. V303 FS and V317 FS/HS pending                     |
+| CH32V407 / CH32V467                       | V467WEU6 tested on USB1 and USB2 at FS and HS. V407 is pending.                               |
+| CH32X033 / CH32X035                       | X035F8U6, X035G8U6 tested. X033 is pending.                                                   |
+| CH32X305 / CH32X315                       | Pending.                                                                                      |
+| CH564                                     | Pending.                                                                                      |
+| CH565 / CH569                             | Pending.                                                                                      |
+| CH570 / CH572                             | CH572D tested. CH570D, CH570Q, CH572Q and CH572R pending. CH570E lacks bonded USB data pins.  |
+| CH571 / CH573                             | CH573F tested. CH571 is pending.                                                              |
+| CH581 / CH582 / CH583                     | CH582F and CH583M tested on FS. CH582M builds. CH581 pending.                                                |
+| CH584 / CH585                             | Pending.                                                                                      |
+| CH586 / CH587                             | Pending.                                                                                      |
+| CH591 / CH592                             | Pending.                                                                                      |
+| CH595                                     | Pending.                                                                                      |
+| CH643                                     | Pending.                                                                                      |
 
 ## Build and install
 
@@ -40,9 +38,6 @@ make ch32v103
 ```
 
 The release generates Make targets from the [CH32 pin catalog](https://github.com/arduino-ch32fun/ch32_pin_data/blob/main/all_parts.json). Run `python3 scripts/generate_targets.py` to refresh the checked-in `targets.mk`. Build output is grouped by model under `.make/`.
-
-<a id="ch32h417-usb-fs"></a>
-<a id="ch32v467-usb1-and-usb2"></a>
 
 Back up the factory loader, then use the chip-specific minichlink procedure to install and verify CH32UF2 in system flash. Select the image for the target package and USB port. For H417, use `h417_fs` or `h417_hs`. For V467, select the `_usb1` or `_usb2` target for your package. Once the loader is running, mount its drive and copy the application’s `.uf2` file to it.
 
@@ -63,8 +58,8 @@ and V467 speed selectors. It opens a terminal for minichlink's interactive
 BOOT and Enter prompts (Linux needs a terminal emulator such as `xterm`).
 Check the physical part marking against the selection; the installer does not
 automatically identify the package. Type the selected part number in the
-terminal to begin. Follow any BOOT-button prompts; CH570/CH572 boot entry also
-requires the probe to control target power.
+terminal to begin. Follow the minichlink BOOT-button prompts. CH570, CH572,
+CH573, CH582, and CH583 system installation requires probe control of target power.
 
 `--target` takes a chip part number (case-insensitive). `--list` shows each part
 once, with its family and available variants. For parts with several variants,
@@ -86,7 +81,7 @@ hardware. After verification, release BOOT and power-cycle the board.
 
 ## Entry from a plain ch32fun application
 
-Initialize [the startup helper](ch32fun/ch32uf2.h) as shown in the [ch32fun examples](ch32fun/examples/). Press RESET twice within 500 ms to enter the loader. Follow the helper’s startup and retained-RAM requirements for your target when using a custom linker script.
+Initialize [the startup helper](ch32fun/ch32uf2.h) as shown in the [ch32fun examples](ch32fun/examples/). Press RESET twice within 500 ms to enter the loader. Follow the helper’s startup and retained-RAM requirements for your target when using a custom linker script. On CH582 and CH583, enable the external reset option and call `ch32uf2_init()` before starting application USB.
 
 ### 1200-baud CDC touch
 

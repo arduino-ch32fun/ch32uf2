@@ -30,14 +30,16 @@ class Target:
 
     @property
     def region_size(self):
+        if self.family == "CH32H417":
+            return 56 * 1024
         if self.family == "CH32V103":
             return 2048
         if self.family == "CH32X035":
             return 3328
         if self.family in ("CH570", "CH572"):
             return 8192
-        if self.family == "CH32H417":
-            return 56 * 1024
+        if self.family in ("CH573", "CH582", "CH583"):
+            return 24 * 1024
         return 28 * 1024
 
 
@@ -106,8 +108,9 @@ def commands(target, executable, image, backup, readback, programmer=None, seria
     if serial:
         base += ["-l", serial]
     # CH57x must execute its boot ROM programming path. -U is a CH32 register operation.
-    prepare = ["-B"] if target.family in ("CH570", "CH572") else ["-A"]
-    if target.family not in ("CH570", "CH572", "CH32V467"):
+    ch5xx = target.family in ("CH570", "CH572", "CH573", "CH582", "CH583")
+    prepare = ["-B"] if ch5xx else ["-A"]
+    if not ch5xx and target.family != "CH32V467":
         prepare += ["-U"]
     return [
         base + ["-A", "-r", str(backup), "bootloader", str(target.region_size)],

@@ -9,7 +9,7 @@
 
 static uint8_t ep0_buffer[64] __attribute__((aligned(4)));
 
-#if defined(CH570_CH572)
+#if CH32UF2_CH5XX_LOADER
 
     typedef struct {
         volatile uint8_t BASE_CTRL, UDEV_CTRL, INT_EN, DEV_ADDR;
@@ -297,7 +297,7 @@ void ch32uf2_usb_hw_init(void) {
 
     NVIC_EnableIRQ(CH32UF2_USB_IRQ);
 
-    #if CH32UF2_CH570_572
+    #if CH32UF2_CH5XX_LOADER
         __enable_irq();
     #endif
 

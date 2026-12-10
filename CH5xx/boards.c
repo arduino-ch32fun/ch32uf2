@@ -1,9 +1,8 @@
 #include "../common/common.h"
 
-#if CH32UF2_CH570_572
+#if CH32UF2_CH5XX_LOADER
 
-// CH570/CH572 boot-region port. Flash commands follow the same
-// CodeFlash word protocol as the hardware-tested CH572 EEPROM backend.
+// CH57x and CH58x share the CodeFlash word protocol.
 
 #include "board_api.h"
 #include "../ch32fun/ch32uf2_timing.h"
@@ -19,9 +18,19 @@ static volatile bool reset_pending;
 static bool flash_error;
 static bool committed;
 static uint32_t first_sector[4096 / sizeof(uint32_t)];
-extern const uint8_t ch32uf2_recovery_ch572[];
-extern const uint8_t ch32uf2_recovery_ch572_end[];
+extern const uint8_t ch32uf2_recovery_ch5xx[];
+extern const uint8_t ch32uf2_recovery_ch5xx_end[];
 static void board_reset(void);
+
+static uint32_t boot_ticks(void) {
+
+    #if CH32UF2_CH571_573
+        return -(uint32_t)SysTick->CNT;
+    #else
+        return SysTick->CNT;
+    #endif
+
+}
 
 CH32UF2_RAM_CODE static void ready(void) {
 
@@ -186,7 +195,7 @@ CH32UF2_RAM_CODE static bool application_valid(void) {
 
     close_rom(saved);
 
-    // Our CH572 application startup begins with a 32-bit JAL x0 instruction.
+    // The application startup begins with a 32-bit JAL x0 instruction.
     return !flash_error && (entry & 0xfff) == 0x06f;
 
 }
@@ -238,7 +247,7 @@ CH32UF2_RAM_CODE static void verify_page(uint32_t offset, const uint32_t* words)
 CH32UF2_RAM_CODE static bool install_recovery(void) {
 
     uint32_t page[64] = {0};
-    const unsigned size = ch32uf2_recovery_ch572_end - ch32uf2_recovery_ch572;
+    const unsigned size = ch32uf2_recovery_ch5xx_end - ch32uf2_recovery_ch5xx;
 
     if ( size > sizeof(page) ) {
 
@@ -246,7 +255,7 @@ CH32UF2_RAM_CODE static bool install_recovery(void) {
 
     }
 
-    memcpy(page, ch32uf2_recovery_ch572, size);
+    memcpy(page, ch32uf2_recovery_ch5xx, size);
 
     const uint8_t saved = open_rom(RB_ROM_CTRL_EN | RB_ROM_CODE_WE);
 
@@ -407,17 +416,23 @@ void board_init(void) {
 
     const uint8_t reset_reason = R8_RESET_STATUS & RB_RESET_FLAG;
     const uint8_t tap_pending = 0xd2;
-    const bool second_tap = reset_reason == RST_FLAG_MR && R8_GLOB_RESET_KEEP == tap_pending;
+    const uint8_t retained_request = R8_GLOB_RESET_KEEP;
+    const bool second_tap = reset_reason == RST_FLAG_MR && retained_request == tap_pending;
+    #if CH32UF2_CH5XX_PHYSICAL_BOOT
+        const bool enter_loader = retained_request == CH32UF2_CH5XX_ENTRY_REQUEST;
+    #else
+        const bool enter_loader = reset_reason == RST_FLAG_SW;
+    #endif
     R8_GLOB_RESET_KEEP = 0;
 
     // Manual software boot requests and interrupted uploads stay in UF2.
     // Otherwise the system loader owns the window before starting CodeFlash.
-    if ( reset_reason != RST_FLAG_SW && application_valid() && !second_tap ) {
+    if ( !enter_loader && application_valid() && !second_tap ) {
 
         R8_GLOB_RESET_KEEP = tap_pending;
-        const uint32_t started_at = SysTick->CNT;
+        const uint32_t started_at = boot_ticks();
 
-        while ( (uint32_t)(SysTick->CNT - started_at) < (FUNCONF_SYSTEM_CORE_CLOCK / 1000) * CH32UF2_DOUBLE_TAP_MS ) {}
+        while ( (uint32_t)(boot_ticks() - started_at) < (FUNCONF_SYSTEM_CORE_CLOCK / 1000) * CH32UF2_DOUBLE_TAP_MS ) {}
 
         R8_GLOB_RESET_KEEP = 0;
 
@@ -441,16 +456,22 @@ void board_init(void) {
 
 void board_usb_prepare(void) {
 
-    // PA0/PA1 remain dedicated to SWD while its mux bit is enabled, even
-    // after the probe wires are removed. Release that function before USB
-    // takes ownership. A power-on halt is needed for subsequent debugging.
-    R16_PIN_ALTERNATE = (R16_PIN_ALTERNATE & ~RB_PIN_DEBUG_EN) | RB_PIN_USB_EN | RB_UDP_PU_EN;
+    #if CH32UF2_CH5XX_PHYSICAL_BOOT
+        R16_PIN_ANALOG_IE |= RB_PIN_USB_IE;
+    #else
+        // CH570/CH572 share PA0 and PA1 between USB and SWD.
+        R16_PIN_ALTERNATE = (R16_PIN_ALTERNATE & ~RB_PIN_DEBUG_EN) | RB_PIN_USB_EN | RB_UDP_PU_EN;
+    #endif
 
 }
 
 static void board_reset(void) {
 
-    R16_PIN_ALTERNATE &= ~(RB_PIN_USB_EN | RB_UDP_PU_EN);
+    #if CH32UF2_CH5XX_PHYSICAL_BOOT
+        R16_PIN_ANALOG_IE &= ~(RB_PIN_USB_IE | RB_PIN_USB_DP_PU);
+    #else
+        R16_PIN_ALTERNATE &= ~(RB_PIN_USB_EN | RB_UDP_PU_EN);
+    #endif
 
     SYS_SAFE_ACCESS(R8_RST_WDOG_CTRL |= 1; );
 
@@ -462,7 +483,7 @@ void board_finish_upload(void) {
 
     if ( committed && !reset_pending ) {
 
-        reset_ticks = SysTick->CNT;
+        reset_ticks = boot_ticks();
         reset_pending = true;
 
     }
@@ -484,7 +505,7 @@ void board_reset_upload(void) {
 
 void board_poll_reset(void) {
 
-    if ( reset_pending && (uint32_t)(SysTick->CNT - reset_ticks) >= (FUNCONF_SYSTEM_CORE_CLOCK / 1000) * CH32UF2_RESET_DELAY_MS ) {
+    if ( reset_pending && (uint32_t)(boot_ticks() - reset_ticks) >= (FUNCONF_SYSTEM_CORE_CLOCK / 1000) * CH32UF2_RESET_DELAY_MS ) {
 
         board_reset();
 

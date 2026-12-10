@@ -16,7 +16,7 @@
 
 #endif
 
-#if CH32UF2_USB_HS && !(defined(CH32V30x_D8C) || defined(CH32H417) || defined(CH32V467))
+#if CH32UF2_USB_HS && !(defined(CH32H417) || defined(CH32V30x_D8C) || defined(CH32V467))
     #error This chip has no supported CH32UF2 high-speed USB controller
 #endif
 
@@ -32,7 +32,23 @@
     #define CH32UF2_CH570_572 1
 #endif
 
-#if defined(CH32V20x) || defined(CH32V30x) || CH32UF2_CH570_572
+#if defined(CH571) || defined(CH573)
+    #define CH32UF2_CH571_573 1
+#endif
+
+#if defined(CH581) || defined(CH582) || defined(CH583)
+    #define CH32UF2_CH581_583 1
+#endif
+
+#if CH32UF2_CH571_573 || CH32UF2_CH581_583
+    #define CH32UF2_CH5XX_PHYSICAL_BOOT 1
+#endif
+
+#if CH32UF2_CH570_572 || CH32UF2_CH5XX_PHYSICAL_BOOT
+    #define CH32UF2_CH5XX_LOADER 1
+#endif
+
+#if defined(CH32V20x) || defined(CH32V30x) || CH32UF2_CH5XX_LOADER
     #define CH32UF2_COMMON_MAIN 1
 #endif
 
@@ -89,7 +105,7 @@
 
 #if CH32UF2_USB_HS && defined(CH32V30x)
     #define CH32UF2_USB_BACKEND_HS 1
-#elif !CH32UF2_USB_HS && (defined(CH32V30x) || CH32UF2_CH570_572 || defined(CH32H417) || (defined(CH32V20x_D8W) && !CH32UF2_USB_FSDEV) || CH32UF2_V20X_USBFS)
+#elif !CH32UF2_USB_HS && (defined(CH32H417) || (defined(CH32V20x_D8W) && !CH32UF2_USB_FSDEV) || CH32UF2_V20X_USBFS || defined(CH32V30x) || CH32UF2_CH5XX_LOADER)
     #define CH32UF2_USB_BACKEND_FS 1
 #elif !CH32UF2_USB_HS && defined(CH32V20x)
     #define CH32UF2_USB_BACKEND_FSDEV 1

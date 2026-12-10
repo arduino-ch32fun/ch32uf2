@@ -72,11 +72,13 @@ def download_toolchain(work):
     archive = work / "toolchain.tar.gz"
 
     with urllib.request.urlopen(asset["browser_download_url"], timeout=60) as response:
+
         with archive.open("wb") as stream:
             shutil.copyfileobj(response, stream)
 
     # Check the digest published by GitHub before extracting the toolchain.
     with archive.open("rb") as stream:
+
         if hashlib.file_digest(stream, "sha256").hexdigest() != digest.split(":")[1]:
             raise ValueError(f"SHA-256 mismatch for {asset['name']}")
 
@@ -115,6 +117,7 @@ def copy_helpers(package):
 
         destination = package / name
         destination.parent.mkdir(parents=True, exist_ok=True)
+
         shutil.copy2(source, destination)
 
 
@@ -128,7 +131,9 @@ def build_package(args, work):
     target_option = f"TARGET_FILE={target_file}"
 
     targets = {}
+
     for line in output("make", "-s", "list-package-targets", target_option).splitlines():
+
         target, chip, model, stem = line.split()
         targets[target] = (chip, model, stem)
 
@@ -137,6 +142,7 @@ def build_package(args, work):
     if args.compiler:
         compiler = args.compiler.resolve()
         toolchain = {}
+
     else:
         compiler, toolchain = download_toolchain(work)
 
@@ -181,6 +187,7 @@ def build_package(args, work):
 
         # Several Make aliases can point at the same image.
         for chip, model, stem in sorted({targets[target] for target in selected}):
+
             name = stem + suffix
             destination = package / "loaders" / model
             destination.mkdir(parents=True, exist_ok=True)
@@ -192,6 +199,7 @@ def build_package(args, work):
             images_by_model.setdefault(model, []).append((name, chip))
 
     for model, images in images_by_model.items():
+
         lines = [
             f"CH32UF2 for {model.upper()}",
             "",
@@ -200,6 +208,7 @@ def build_package(args, work):
             "Each listed image has a .bin and an .elf file.",
             "",
         ]
+
         for name, chip in sorted(images):
             lines.append(f"{name}  {chip} ({catalog[chip]['package']})")
 
@@ -208,8 +217,10 @@ def build_package(args, work):
 
     copy_helpers(package)
 
-    for name in ("LICENSE", "README.md"):
+    for name in ("LICENSE", "README.md", "install.py", "install_gui.py"):
         shutil.copy2(ROOT / name, package)
+
+    shutil.copy2(target_file, package / "targets.mk")
 
     # Keep the checked-in manifest as a template and record the build inputs alongside it.
     manifest = json.loads((ROOT / "package.json").read_text())
@@ -245,6 +256,7 @@ def build_package(args, work):
     archive.with_suffix(".gz.sha256").write_text(f"{digest}  {filename}\n")
 
     packaged = sum(map(len, images_by_model.values()))
+    
     print(f"Packaged {packaged} loaders in {archive}", flush=True)
 
 
