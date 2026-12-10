@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+/common/usb_ids.h
+
+/.make*/
+/dist/
+/maintenance/

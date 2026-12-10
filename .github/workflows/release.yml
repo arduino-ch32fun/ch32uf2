@@ -1,0 +1,42 @@
+name: Release CH32UF2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ch32uf2-release
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check release configuration
+        env:
+          RELEASE_API: ${{ github.api_url }}
+          RELEASE_REPOSITORY: ${{ github.repository }}
+          RELEASE_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_release.py github --check
+
+      - name: Build release package
+        env:
+          TZ: America/Vancouver
+        run: |
+          release_date=$(date +%F)
+          IFS=- read -r year month day <<< "$release_date"
+          python3 scripts/package.py --version "$year.$((10#$month)).$((10#$day))"
+          echo "RELEASE_TAG=$release_date" >> "$GITHUB_ENV"
+
+      - name: Publish release
+        env:
+          RELEASE_API: ${{ github.api_url }}
+          RELEASE_REPOSITORY: ${{ github.repository }}
+          RELEASE_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_release.py github

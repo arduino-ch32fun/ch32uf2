@@ -1,0 +1,7 @@
+{
+  "name": "tool-ch32uf2",
+  "version": "0.0.0",
+  "description": "CH32UF2 bootloader images and ch32fun application helpers",
+  "keywords": ["tools", "bootloader", "uf2", "ch32"],
+  "license": "MIT"
+}

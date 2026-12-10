@@ -1,0 +1,495 @@
+#include "../common/common.h"
+
+#if CH32UF2_CH570_572
+
+// CH570/CH572 boot-region port. Flash commands follow the same
+// CodeFlash word protocol as the hardware-tested CH572 EEPROM backend.
+
+#include "board_api.h"
+#include "../ch32fun/ch32uf2_timing.h"
+
+#include <string.h>
+
+#define CH32UF2_RAM_CODE __attribute__((section(".highcode"), noinline))
+
+static uint8_t erased[CH32UF2_FLASH_SIZE / 4096 / 8 + 1];
+static uint8_t written[CH32UF2_FLASH_SIZE / 256 / 8];
+static volatile uint32_t reset_ticks;
+static volatile bool reset_pending;
+static bool flash_error;
+static bool committed;
+static uint32_t first_sector[4096 / sizeof(uint32_t)];
+extern const uint8_t ch32uf2_recovery_ch572[];
+extern const uint8_t ch32uf2_recovery_ch572_end[];
+static void board_reset(void);
+
+CH32UF2_RAM_CODE static void ready(void) {
+
+    uint32_t timeout = 2000000;
+
+    while ( R8_FLASH_CTRL & 0x80 ) {
+
+        if ( !--timeout ) {
+
+            flash_error = true;
+
+            break;
+
+        }
+
+    }
+
+}
+
+CH32UF2_RAM_CODE static void out(uint8_t value) {
+
+    ready();
+
+    R8_FLASH_DATA = value;
+
+}
+
+CH32UF2_RAM_CODE static uint8_t in(void) {
+
+    ready();
+
+    return R8_FLASH_DATA;
+
+}
+
+CH32UF2_RAM_CODE static void command(uint8_t value) {
+
+    R8_FLASH_CTRL = 0;
+    R8_FLASH_CTRL = 5;
+    __asm__ volatile ("nop\nnop" ::: "memory");
+    R8_FLASH_DATA = value;
+
+}
+
+CH32UF2_RAM_CODE static void finish(void) {
+
+    ready();
+
+    R8_FLASH_CTRL = 0;
+
+}
+
+CH32UF2_RAM_CODE static void wait_write(void) {
+
+    finish();
+
+    uint32_t timeout = 200000;
+    uint8_t status;
+
+    do {
+
+        command(5);
+
+        in();
+
+        status = in();
+
+        finish();
+
+        if ( !--timeout || flash_error ) {
+
+            flash_error = true;
+
+            break;
+
+        }
+        
+    } while ( status & 1 );
+
+}
+
+CH32UF2_RAM_CODE static void address(uint8_t operation, uint32_t addr) {
+
+    if ( operation != 0x0b ) {
+
+        command(6);
+        finish();
+
+    }
+
+    command(operation);
+    out(addr >> 16);
+    out(addr >> 8);
+    out(addr);
+
+    if ( operation == 0x0b ) {
+
+        out(0);
+        out(0);
+
+    }
+
+}
+
+CH32UF2_RAM_CODE static uint8_t open_rom(uint8_t mode) {
+
+    uint8_t saved = R8_GLOB_ROM_CFG;
+    SYS_SAFE_ACCESS(R8_GLOB_ROM_CFG = mode; );
+    R8_FLASH_CTRL = 4;
+
+    command(0xff);
+    out(0xff);
+
+    finish();
+
+    return saved;
+
+}
+
+CH32UF2_RAM_CODE static void close_rom(uint8_t saved) {
+
+    finish();
+
+    SYS_SAFE_ACCESS(R8_GLOB_ROM_CFG = saved; );
+
+    __asm__ volatile ("fence.i" ::: "memory");
+
+}
+
+CH32UF2_RAM_CODE static uint32_t read_word(void) {
+
+    for (unsigned i = 0; i < 4; ++i) {
+        in();
+    }
+
+    return R32_FLASH_DATA;
+
+}
+
+// Program one word through the ROM interface.
+CH32UF2_RAM_CODE static void program_word(uint32_t value) {
+
+    R32_FLASH_DATA = value;
+
+    for (unsigned byte = 0; byte < 4; ++byte) {
+
+        ready();
+
+        R8_FLASH_CTRL = 0x15;
+
+    }
+
+}
+
+CH32UF2_RAM_CODE static bool application_valid(void) {
+
+    uint8_t saved = open_rom(RB_ROM_CTRL_EN);
+
+    address(0x0b, 0);
+
+    uint32_t entry = read_word();
+
+    close_rom(saved);
+
+    // Our CH572 application startup begins with a 32-bit JAL x0 instruction.
+    return !flash_error && (entry & 0xfff) == 0x06f;
+
+}
+
+CH32UF2_RAM_CODE static void erase_sector(uint32_t offset) {
+
+    address(0x20, offset & ~4095u);
+
+    wait_write();
+
+}
+
+CH32UF2_RAM_CODE static void program_page(uint32_t offset, const uint32_t* words) {
+
+    if ( !flash_error ) {
+
+        address(2, offset);
+
+        for (unsigned i = 0; i < 64 && !flash_error; ++i) {
+
+            program_word(words[i]);
+
+        }
+
+        wait_write();
+
+    }
+
+}
+
+CH32UF2_RAM_CODE static void verify_page(uint32_t offset, const uint32_t* words) {
+
+    address(0x0b, offset);
+
+    for (unsigned i = 0; i < 64 && !flash_error; ++i) {
+
+        if ( read_word() != words[i] ) {
+
+            flash_error = true;
+
+        }
+
+    }
+    
+    finish();
+
+}
+
+CH32UF2_RAM_CODE static bool install_recovery(void) {
+
+    uint32_t page[64] = {0};
+    const unsigned size = ch32uf2_recovery_ch572_end - ch32uf2_recovery_ch572;
+
+    if ( size > sizeof(page) ) {
+
+        return false;
+
+    }
+
+    memcpy(page, ch32uf2_recovery_ch572, size);
+
+    const uint8_t saved = open_rom(RB_ROM_CTRL_EN | RB_ROM_CODE_WE);
+
+    address(0x0b, 0);
+
+    bool identical = true;
+
+    for (unsigned i = 0; i < size / sizeof(uint32_t) && identical; ++i) {
+        identical = read_word() == page[i];
+    }
+
+    if ( !identical && !flash_error ) {
+
+        finish();
+        erase_sector(0);
+        program_page(0, page);
+        verify_page(0, page);
+
+    }
+
+    close_rom(saved);
+
+    return !flash_error;
+
+}
+
+CH32UF2_RAM_CODE bool board_flash_write(uint32_t offset, const void* data, uint32_t length) {
+
+    if ( length != 256 || (offset & 255) || offset > CH32UF2_FLASH_SIZE - 256 || flash_error ) {
+
+        return false;
+
+    }
+
+    const uint32_t* words = data;
+    const unsigned page = offset / 256;
+    const unsigned sector = offset / 4096;
+    const uint8_t bit = 1U << (page % 8);
+
+    if ( committed ) {
+
+        const uint8_t saved = open_rom(RB_ROM_CTRL_EN);
+
+        verify_page(offset, words);
+        close_rom(saved);
+
+        return !flash_error;
+
+    }
+
+    if ( !offset && (words[0] & 0xfff) != 0x06f ) {
+
+        return false;
+
+    }
+
+    if ( !(erased[0] & 1) ) {
+
+        if ( !install_recovery() ) {
+
+            return false;
+
+        }
+
+        erased[0] |= 1;
+
+    }
+
+    if ( !sector ) {
+
+        memcpy(first_sector + offset / sizeof(uint32_t), data, length);
+
+    } else {
+
+        const uint8_t saved = open_rom(RB_ROM_CTRL_EN | RB_ROM_CODE_WE);
+
+        if ( !(erased[sector / 8] & (1u << (sector % 8))) ) {
+
+            erase_sector(offset);
+
+            erased[sector / 8] |= 1u << (sector % 8);
+
+        }
+
+        if ( !(written[page / 8] & bit) ) {
+
+            program_page(offset, words);
+
+        }
+
+        verify_page(offset, words);
+
+        close_rom(saved);
+
+    }
+
+    if ( !flash_error ) {
+
+        written[page / 8] |= bit;
+
+    }
+
+    return !flash_error;
+
+}
+
+CH32UF2_RAM_CODE bool board_commit_upload(void) {
+
+    if ( committed ) {
+
+        return true;
+
+    }
+
+    if ( flash_error || !(written[0] & 1) ) {
+
+        return false;
+
+    }
+
+    const uint8_t saved = open_rom(RB_ROM_CTRL_EN | RB_ROM_CODE_WE);
+
+    erase_sector(0);
+
+    for (unsigned page = 1; page < 16 && !flash_error; ++page) {
+
+        if ( written[page / 8] & (1U << (page % 8)) ) {
+
+            const uint32_t* words = first_sector + page * 64;
+
+            program_page(page * 256, words);
+            verify_page(page * 256, words);
+
+        }
+
+    }
+    if ( !flash_error ) {
+
+        program_page(0, first_sector);
+        verify_page(0, first_sector);
+
+    }
+
+    close_rom(saved);
+
+    committed = !flash_error;
+
+    return committed;
+
+}
+
+void board_init(void) {
+
+    SystemInit();
+
+    __asm__ volatile ("csrw 0x804, zero" ::: "memory");
+    SysTick->CTLR = 5; // Free-running HCLK counter; no interrupt.
+
+    const uint8_t reset_reason = R8_RESET_STATUS & RB_RESET_FLAG;
+    const uint8_t tap_pending = 0xd2;
+    const bool second_tap = reset_reason == RST_FLAG_MR && R8_GLOB_RESET_KEEP == tap_pending;
+    R8_GLOB_RESET_KEEP = 0;
+
+    // Manual software boot requests and interrupted uploads stay in UF2.
+    // Otherwise the system loader owns the window before starting CodeFlash.
+    if ( reset_reason != RST_FLAG_SW && application_valid() && !second_tap ) {
+
+        R8_GLOB_RESET_KEEP = tap_pending;
+        const uint32_t started_at = SysTick->CNT;
+
+        while ( (uint32_t)(SysTick->CNT - started_at) < (FUNCONF_SYSTEM_CORE_CLOCK / 1000) * CH32UF2_DOUBLE_TAP_MS ) {}
+
+        R8_GLOB_RESET_KEEP = 0;
+
+        board_reset();
+
+    }
+
+    // Keep debug accessible briefly after power-on so a programmer can halt
+    // the core before USB takes the shared pins. This fixed-count loop runs
+    // at the loader's 20 MHz CPU clock, without relying on interrupts. The
+    // power-of-two count keeps its instruction encoding small enough for
+    // the 8 KiB boot region; it is a recovery window, not a USB timing delay.
+    __asm__ volatile (
+        "li t0, 1048576\n"
+        "1: addi t0, t0, -1\n"
+        "bnez t0, 1b\n"
+        ::: "t0", "memory"
+        );
+
+}
+
+void board_usb_prepare(void) {
+
+    // PA0/PA1 remain dedicated to SWD while its mux bit is enabled, even
+    // after the probe wires are removed. Release that function before USB
+    // takes ownership. A power-on halt is needed for subsequent debugging.
+    R16_PIN_ALTERNATE = (R16_PIN_ALTERNATE & ~RB_PIN_DEBUG_EN) | RB_PIN_USB_EN | RB_UDP_PU_EN;
+
+}
+
+static void board_reset(void) {
+
+    R16_PIN_ALTERNATE &= ~(RB_PIN_USB_EN | RB_UDP_PU_EN);
+
+    SYS_SAFE_ACCESS(R8_RST_WDOG_CTRL |= 1; );
+
+    for (;;) { }
+
+}
+
+void board_finish_upload(void) {
+
+    if ( committed && !reset_pending ) {
+
+        reset_ticks = SysTick->CNT;
+        reset_pending = true;
+
+    }
+
+}
+
+void board_reset_upload(void) {
+
+    if ( !committed ) {
+
+        memset(erased, 0, sizeof(erased));
+        memset(written, 0, sizeof(written));
+        
+        flash_error = false;
+
+    }
+
+}
+
+void board_poll_reset(void) {
+
+    if ( reset_pending && (uint32_t)(SysTick->CNT - reset_ticks) >= (FUNCONF_SYSTEM_CORE_CLOCK / 1000) * CH32UF2_RESET_DELAY_MS ) {
+
+        board_reset();
+
+    }
+
+}
+
+#endif
