@@ -28,17 +28,25 @@ InterruptVector:
     .rept 21
     .word fault_CH5xx
     .endr
-    .word USBFS_IRQHandler
+    #if CH32UF2_USB_HS
+        .rept 15
+        .word fault_CH5xx
+        .endr
+        .word USBHS_IRQHandler
+    #else
+        .word USBFS_IRQHandler
+    #endif
 #endif
 
 .section .text.startup_CH5xx,"ax",@progbits
 #if CH32UF2_CH5XX_PHYSICAL_BOOT
-/* Hardware may first fetch from the boot alias at zero. Run the rest of the
- * loader from the physical address so the application can use the same entry. */
-boot_physical:
-    lui t0, %hi(reset_CH5xx)
-    jr %lo(reset_CH5xx)(t0)
+    /* Hardware may first fetch from the boot alias at zero. Run the rest of the
+    * loader from the physical address so the application can use the same entry. */
+    boot_physical:
+        lui t0, %hi(reset_CH5xx)
+        jr %lo(reset_CH5xx)(t0)
 #endif
+
 reset_CH5xx:
     .option push
     .option norelax
@@ -46,6 +54,11 @@ reset_CH5xx:
     .option pop
     la sp, _eusrstack
     csrci mstatus, 8
+    csrw 0x804, zero
+#if CH32UF2_CH584_585
+    li t0, 0x1f
+    csrw 0xbc0, t0
+#endif
     la t0, InterruptVector
     ori t0, t0, 3
     csrw mtvec, t0
@@ -65,6 +78,8 @@ reset_CH5xx:
     addi a1, a1, 4
     j 1b
 2:
+    /* RAM and vectors are ready. Drivers enable their own peripheral IRQs. */
+    csrsi mstatus, 8
     call main
 .balign 4
 fault_CH5xx:

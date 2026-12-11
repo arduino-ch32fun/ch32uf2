@@ -2,7 +2,7 @@
 
 #if defined(CH32UF2_USB_HSD_REGISTERS)
 
-#include "ch32fun.h"
+#include "usb_hardware.h"
 #include "usb_device.h"
 #include <string.h>
 
@@ -11,6 +11,10 @@
 #endif
 
 static USBHSD_TypeDef *const registers = CH32UF2_USB_HSD_REGISTERS;
+
+static uintptr_t dma_address(const void *data) {
+    return (uintptr_t)data & CH32UF2_USB_DMA_MASK;
+}
 
 static uint8_t control_buffer[CH32UF2_EP0_SIZE] __attribute__((aligned(4)));
 static uint8_t control_in_toggle;
@@ -55,7 +59,7 @@ void ch32uf2_usb_hw_ep0_stall(void) {
 
 void ch32uf2_usb_hw_bulk_in(const void* data, uint16_t length) {
 
-    registers->UEP2_TX_DMA = (uintptr_t)data;
+    registers->UEP2_TX_DMA = dma_address(data);
     registers->UEP2_TX_LEN = length;
     registers->UEP2_TX_CTRL = bulk_in_toggle | USBHS_UEP_T_RES_ACK;
 
@@ -63,7 +67,7 @@ void ch32uf2_usb_hw_bulk_in(const void* data, uint16_t length) {
 
 void ch32uf2_usb_hw_bulk_out(void* data, uint16_t length) {
 
-    registers->UEP1_RX_DMA = (uintptr_t)data;
+    registers->UEP1_RX_DMA = dma_address(data);
     registers->UEP1_MAX_LEN = length;
 
     #if CH32UF2_USB_HS_HSI_CALIBRATION
@@ -202,7 +206,7 @@ static void attach_usb(void) {
     registers->CONTROL = USBHS_UD_RST_LINK | USBHS_UD_PHY_SUSPENDM;
     registers->INT_FG = 0xff;
     registers->INT_EN = USBHS_UDIE_BUS_RST | USBHS_UDIE_TRANSFER;
-    registers->UEP0_DMA = (uintptr_t)control_buffer;
+    registers->UEP0_DMA = dma_address(control_buffer);
     registers->UEP0_MAX_LEN = sizeof(control_buffer);
     registers->UEP0_TX_LEN = 0;
     registers->UEP0_TX_CTRL = USBHS_UEP_T_RES_NAK;

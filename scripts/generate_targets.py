@@ -26,6 +26,8 @@ MODELS = {
     "CH573",
     "CH582",
     "CH583",
+    "CH584",
+    "CH585",
 }
 
 # These are separate silicon or have no bonded USB data pins.
@@ -80,6 +82,12 @@ def memory(chip, model):
     if model in ("CH582", "CH583"):
         return 448, 32, 0
 
+    if model == "CH584":
+        return (480 if chip == "CH584X" else 448), 96, 0
+
+    if model == "CH585":
+        return 448, 128, 0
+
     raise ValueError(f"No loader memory configuration for {chip}")
 
 
@@ -130,7 +138,15 @@ def controllers(chip, model, package):
     if model == "CH32V467":
         return tuple(port for port in ("usb1", "usb2") if {f"USBHS{port[-1]}_DM", f"USBHS{port[-1]}_DP"} <= signals)
 
-    if model in ("CH573", "CH582", "CH583"):
+    if model == "CH585":
+        # The catalog omits USB2 functions; the HS pair is PB12/PB13.
+        bonded = {pin["pin_name"] for pin in package["pins"].values()}
+        return tuple(port for port, available in (
+            ("fs", {"UD+", "UD-"} <= signals),
+            ("hs", {"PB12", "PB13"} <= bonded),
+        ) if available)
+
+    if model in ("CH573", "CH582", "CH583", "CH584", "CH585"):
         return ("fs",) if {"UD+", "UD-"} <= signals else ()
 
     return ("fs",) if {"UDM", "UDP"} <= signals else ()
@@ -173,7 +189,7 @@ def generate(packages):
 
             if chip == "CH32H417QEU6":
                 target = "h417_" + port
-            elif needs_port_suffix or (model[0] == "CH32V208" and port == "fsdev"):
+            elif needs_port_suffix or (model[0] == "CH32V208" and port == "fsdev") or (model[0] == "CH585" and port == "hs"):
                 target += "_" + port
 
             add(target, chip, model[0], flash, ram, port, "", variable)

@@ -21,8 +21,8 @@ The table covers families with native USB device hardware. Hardware results appl
 | CH565 / CH569                             | Pending.                                                                                      |
 | CH570 / CH572                             | CH572D tested. CH570D, CH570Q, CH572Q and CH572R pending. CH570E lacks bonded USB data pins.  |
 | CH571 / CH573                             | CH573F tested. CH571 is pending.                                                              |
-| CH581 / CH582 / CH583                     | CH582F and CH583M tested on FS. CH582M builds. CH581 pending.                                                |
-| CH584 / CH585                             | Pending.                                                                                      |
+| CH581 / CH582 / CH583                     | CH582F and CH583M tested on FS. CH581 pending.                                                |
+| CH584 / CH585                             | CH584F tested on FS; CH585M tested on FS and HS.                                                               |
 | CH586 / CH587                             | Pending.                                                                                      |
 | CH591 / CH592                             | Pending.                                                                                      |
 | CH595                                     | Pending.                                                                                      |
@@ -59,7 +59,7 @@ BOOT and Enter prompts (Linux needs a terminal emulator such as `xterm`).
 Check the physical part marking against the selection; the installer does not
 automatically identify the package. Type the selected part number in the
 terminal to begin. Follow the minichlink BOOT-button prompts. CH570, CH572,
-CH573, CH582, and CH583 system installation requires probe control of target power.
+CH573, CH582, CH583, and CH584 system installation requires probe control of target power.
 
 `--target` takes a chip part number (case-insensitive). `--list` shows each part
 once, with its family and available variants. For parts with several variants,
@@ -78,6 +78,28 @@ destination and compares a readback against the binary before reporting success.
 Existing backup files are never overwritten. It does not request a whole-chip
 erase. `--dry-run` validates the input and prints commands without contacting
 hardware. After verification, release BOOT and power-cycle the board.
+
+CH585 factory settings may disable debug and flash readout; enable those through
+the factory ISP before using minichlink. Preserve the other option values when
+changing access settings. CH584F (FS) and CH585M (FS and 480 Mbps HS) have
+been tested with full 448 KiB application images, checked by an on-device CRC32
+over all application flash.
+Recovery after cutting power halfway through an upload, a complete replacement
+upload, 1200-baud CDC DTR-drop entry, and double-reset entry all passed. A single
+reset returned to the application. These entry tests used an application with
+the startup and CDC-touch helpers; interrupted upload was tested at one halfway
+checkpoint, not every possible power-loss instant. CH584F was retested on
+2026-12-11 with the current shared startup using the unmodified PlatformIO
+`tool-minichlink` executable. Its previous UF2 bootloader was backed up before
+installation, and the installed bootloader was verified again after testing.
+
+Select `--target CH585M --variant hs` for the PB12/PB13 HS port or
+`--variant fs` for the PB10/PB11 FS port. The GUI offers the same variants.
+CH585 HS uses the 32 MHz crystal, a 78 MHz CPU clock, conservative boot-flash
+read timing, and 19.5 MHz during flash command transactions. Global interrupts
+are enabled by CH5xx startup; USB backends enable their peripheral interrupts.
+HSI-based H417/V307 builds retain the shared USB clock calibration; the
+crystal-based CH585 build does not trim HSI.
 
 ## Entry from a plain ch32fun application
 

@@ -375,7 +375,8 @@
     static inline void ch32uf2_init(void) {
 
     }
-#elif (defined(CH571_CH573) && (MCU_PACKAGE == 3 || defined(CH573))) || defined(CH582_CH583)
+    
+#elif (defined(CH571_CH573) && (MCU_PACKAGE == 3 || defined(CH573))) || defined(CH582_CH583) || defined(CH584_CH585)
 
     static inline uint32_t ch32uf2_read_marker(void) {
 
@@ -394,7 +395,12 @@
         __disable_irq();
 
         R8_USB_CTRL = 0;
-        R16_PIN_ANALOG_IE &= ~(RB_PIN_USB_IE | RB_PIN_USB_DP_PU);
+        #if defined(CH584_CH585)
+            R8_USB2_CTRL = USBHS_UD_RST_LINK | USBHS_UD_RST_SIE | USBHS_UD_CLR_ALL;
+            R16_PIN_CONFIG &= ~(RB_PIN_USB_EN | RB_UDP_PU_EN | RB_PIN_USB2_EN);
+        #else
+            R16_PIN_ANALOG_IE &= ~(RB_PIN_USB_IE | RB_PIN_USB_DP_PU);
+        #endif
 
         if ( force_entry ) {
             R8_GLOB_RESET_KEEP = CH32UF2_CH5XX_ENTRY_REQUEST;

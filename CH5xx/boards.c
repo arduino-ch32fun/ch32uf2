@@ -17,6 +17,12 @@ static volatile uint32_t reset_ticks;
 static volatile bool reset_pending;
 static bool flash_error;
 static bool committed;
+
+#if defined(CH585) && CH32UF2_USB_HS
+    static uint16_t flash_clock;
+    static uint8_t flash_config, flash_sck;
+#endif
+
 static uint32_t first_sector[4096 / sizeof(uint32_t)];
 extern const uint8_t ch32uf2_recovery_ch5xx[];
 extern const uint8_t ch32uf2_recovery_ch5xx_end[];
@@ -26,6 +32,8 @@ static uint32_t boot_ticks(void) {
 
     #if CH32UF2_CH571_573
         return -(uint32_t)SysTick->CNT;
+    #elif CH32UF2_CH584_585
+        return SysTick->CNTL;
     #else
         return SysTick->CNT;
     #endif
@@ -137,8 +145,21 @@ CH32UF2_RAM_CODE static void address(uint8_t operation, uint32_t addr) {
 
 CH32UF2_RAM_CODE static uint8_t open_rom(uint8_t mode) {
 
+    #if defined(CH585) && CH32UF2_USB_HS
+        // Keep the ROM command interface at its validated 19.5 MHz rate.
+        // USB runs at 78 MHz outside this RAM-only flash transaction.
+
+        flash_clock = R16_CLK_SYS_CFG;
+        flash_config = R8_FLASH_CFG;
+        flash_sck = R8_FLASH_SCK;
+
+        SYS_SAFE_ACCESS( R16_CLK_SYS_CFG = (flash_clock & ~0x1f) | 16; );
+        SYS_SAFE_ACCESS( R8_FLASH_SCK = flash_sck | 0x10; R8_FLASH_CFG = 0x03; );
+
+    #endif
+
     uint8_t saved = R8_GLOB_ROM_CFG;
-    SYS_SAFE_ACCESS(R8_GLOB_ROM_CFG = mode; );
+    SYS_SAFE_ACCESS( R8_GLOB_ROM_CFG = mode; );
     R8_FLASH_CTRL = 4;
 
     command(0xff);
@@ -155,6 +176,11 @@ CH32UF2_RAM_CODE static void close_rom(uint8_t saved) {
     finish();
 
     SYS_SAFE_ACCESS(R8_GLOB_ROM_CFG = saved; );
+
+    #if defined(CH585) && CH32UF2_USB_HS
+        SYS_SAFE_ACCESS(R8_FLASH_SCK = flash_sck; R8_FLASH_CFG = flash_config; );
+        SYS_SAFE_ACCESS(R16_CLK_SYS_CFG = flash_clock; );
+    #endif
 
     __asm__ volatile ("fence.i" ::: "memory");
 
@@ -407,11 +433,36 @@ CH32UF2_RAM_CODE bool board_commit_upload(void) {
 
 }
 
+#if defined(CH585) && CH32UF2_USB_HS
+
+    CH32UF2_RAM_CODE static void boot_clock_init(void) {
+        // Boot flash needs the conservative serial-flash timing at 78 MHz.
+
+        SYS_SAFE_ACCESS(R8_FLASH_SCK |= 0x10; R8_FLASH_CFG = 0x03; );
+        SYS_SAFE_ACCESS(R16_CLK_SYS_CFG = CLK_SOURCE_HSE_PLL_78MHz; );
+
+        __asm__ volatile ("fence.i" ::: "memory");
+
+    }
+
+#endif
+
 void board_init(void) {
 
-    SystemInit();
+    #if CH32UF2_CH584_585
+        // SystemInit selects the PLL but does not power it on for CH584/585.
 
-    __asm__ volatile ("csrw 0x804, zero" ::: "memory");
+        SYS_SAFE_ACCESS(R8_HFCK_PWR_CTRL |= RB_CLK_PLL_PON; );
+        for (volatile unsigned settle = 0; settle < 4096; ++settle) {}
+
+    #endif
+
+    #if defined(CH585) && CH32UF2_USB_HS
+        boot_clock_init();
+    #else
+        SystemInit();
+    #endif
+
     SysTick->CTLR = 5; // Free-running HCLK counter; no interrupt.
 
     const uint8_t reset_reason = R8_RESET_STATUS & RB_RESET_FLAG;
@@ -442,7 +493,7 @@ void board_init(void) {
 
     // Keep debug accessible briefly after power-on so a programmer can halt
     // the core before USB takes the shared pins. This fixed-count loop runs
-    // at the loader's 20 MHz CPU clock, without relying on interrupts. The
+    // at the selected CPU clock, without relying on interrupts. The
     // power-of-two count keeps its instruction encoding small enough for
     // the 8 KiB boot region; it is a recovery window, not a USB timing delay.
     __asm__ volatile (
@@ -456,21 +507,40 @@ void board_init(void) {
 
 void board_usb_prepare(void) {
 
-    #if CH32UF2_CH5XX_PHYSICAL_BOOT
+    #if CH32UF2_CH584_585
+
+        SYS_SAFE_ACCESS(R8_HFCK_PWR_CTRL |= RB_CLK_PLL_PON; );
+
+        #if CH32UF2_USB_HS
+            R8_USBHS_PLL_CTRL = USBHS_PLL_EN;
+            R16_PIN_CONFIG |= RB_PIN_USB2_EN;
+        #else
+            R16_PIN_CONFIG |= RB_PIN_USB_EN;
+        #endif
+
+    #elif CH32UF2_CH5XX_PHYSICAL_BOOT
         R16_PIN_ANALOG_IE |= RB_PIN_USB_IE;
+
     #else
         // CH570/CH572 share PA0 and PA1 between USB and SWD.
         R16_PIN_ALTERNATE = (R16_PIN_ALTERNATE & ~RB_PIN_DEBUG_EN) | RB_PIN_USB_EN | RB_UDP_PU_EN;
+
     #endif
 
 }
 
 static void board_reset(void) {
 
-    #if CH32UF2_CH5XX_PHYSICAL_BOOT
+    #if CH32UF2_CH584_585
+        R8_USB2_CTRL = USBHS_UD_RST_LINK | USBHS_UD_RST_SIE | USBHS_UD_CLR_ALL;
+        R16_PIN_CONFIG &= ~(RB_PIN_USB_EN | RB_UDP_PU_EN | RB_PIN_USB2_EN);
+
+    #elif CH32UF2_CH5XX_PHYSICAL_BOOT
         R16_PIN_ANALOG_IE &= ~(RB_PIN_USB_IE | RB_PIN_USB_DP_PU);
+
     #else
         R16_PIN_ALTERNATE &= ~(RB_PIN_USB_EN | RB_UDP_PU_EN);
+        
     #endif
 
     SYS_SAFE_ACCESS(R8_RST_WDOG_CTRL |= 1; );

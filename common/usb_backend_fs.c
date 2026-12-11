@@ -16,19 +16,32 @@ static uint8_t ep0_buffer[64] __attribute__((aligned(4)));
         volatile uint8_t reserved0, MIS_ST, INT_FG, INT_ST, RX_LEN;
         volatile uint8_t reserved1[3];
         volatile uint8_t UEP4_1_MOD, UEP2_3_MOD, UEP567_MOD, reserved2;
-        struct {
-            volatile uint16_t DMA, reserved;
-        } EP_DMA[4];
+
+        #if CH32UF2_CH584_585
+            volatile uint32_t EP_DMA[4];
+        #else
+            struct {
+                volatile uint16_t DMA, reserved;
+            } EP_DMA[4];
+        #endif
+
         struct {
             volatile uint8_t TX_LEN, reserved0, CTRL, reserved1;
         } EP_CTRL[5];
+        
     } CH57USB;
 
     #define CH32UF2_USBFS_REGISTERS ((CH57USB*)0x40008000UL)
-    #define CH32UF2_DMA_VALUE(pointer) ((uintptr_t)(pointer) & 0xffff)
-    #define CH32UF2_EP0_DMA CH32UF2_USBFS_REGISTERS->EP_DMA[0].DMA
-    #define CH32UF2_EP1_DMA CH32UF2_USBFS_REGISTERS->EP_DMA[1].DMA
-    #define CH32UF2_EP2_DMA CH32UF2_USBFS_REGISTERS->EP_DMA[2].DMA
+    #if CH32UF2_CH584_585
+        #define CH32UF2_DMA_VALUE(pointer) ((uintptr_t)(pointer) & 0x1ffff)
+        #define CH32UF2_EP_DMA(endpoint) CH32UF2_USBFS_REGISTERS->EP_DMA[endpoint]
+    #else
+        #define CH32UF2_DMA_VALUE(pointer) ((uintptr_t)(pointer) & 0xffff)
+        #define CH32UF2_EP_DMA(endpoint) CH32UF2_USBFS_REGISTERS->EP_DMA[endpoint].DMA
+    #endif
+    #define CH32UF2_EP0_DMA CH32UF2_EP_DMA(0)
+    #define CH32UF2_EP1_DMA CH32UF2_EP_DMA(1)
+    #define CH32UF2_EP2_DMA CH32UF2_EP_DMA(2)
     #define CH32UF2_EP0_LEN CH32UF2_USBFS_REGISTERS->EP_CTRL[0].TX_LEN
     #define CH32UF2_EP1_LEN CH32UF2_USBFS_REGISTERS->EP_CTRL[1].TX_LEN
     #define CH32UF2_EP2_LEN CH32UF2_USBFS_REGISTERS->EP_CTRL[2].TX_LEN
@@ -45,7 +58,7 @@ static uint8_t ep0_buffer[64] __attribute__((aligned(4)));
     #else
         #define CH32UF2_USBFS_REGISTERS USBOTG_FS
     #endif
-    
+
     #define CH32UF2_DMA_VALUE(pointer) ((uintptr_t)(pointer))
     #define CH32UF2_EP0_DMA CH32UF2_USBFS_REGISTERS->UEP0_DMA
     #define CH32UF2_EP1_DMA CH32UF2_USBFS_REGISTERS->UEP1_DMA
@@ -146,7 +159,7 @@ void ch32uf2_usb_hw_ep0_stall(void) {
 
         tx_response(&CH32UF2_EP0_TX_CTRL, EP_STALL);
         rx_response(&CH32UF2_EP0_RX_CTRL, EP_STALL);
-        
+
     #endif
 
 }
@@ -207,7 +220,15 @@ static void service_usb(void) {
         const uint8_t token = status & USB_TOKEN_MASK;
         const uint8_t endpoint = status & USB_ENDPOINT_MASK;
 
-        if ( token == USB_TOKEN_SETUP && endpoint == 0 ) {
+        #if CH32UF2_CH584_585
+            // The token reaches idle after any earlier IN or OUT completes.
+            // SETUP_ACT then reports EP0 SETUP while the endpoint field is stale.
+            const bool setup = token == USB_TOKEN_SETUP && (status & RB_UIS_SETUP_ACT);
+        #else
+            const bool setup = token == USB_TOKEN_SETUP && endpoint == 0;
+        #endif
+
+        if ( setup ) {
 
             #if CH32UF2_COMBINED_CTRL
 
@@ -292,14 +313,15 @@ void ch32uf2_usb_hw_init(void) {
     ch32uf2_usb_bus_reset();
 
     NVIC_ClearPendingIRQ(CH32UF2_USB_IRQ);
+
     CH32UF2_USBFS_REGISTERS->BASE_CTRL = USB_FS_DEVICE_PULLUP_ENABLE | USB_FS_NAK_WHILE_BUSY | USB_FS_DMA_ENABLE;
-    CH32UF2_USBFS_REGISTERS->UDEV_CTRL = USB_FS_PORT_PULLDOWN_DISABLE | USB_FS_PORT_ENABLE;
+    #if CH32UF2_CH584_585
+        CH32UF2_USBFS_REGISTERS->UDEV_CTRL = USB_FS_PORT_ENABLE;
+    #else
+        CH32UF2_USBFS_REGISTERS->UDEV_CTRL = USB_FS_PORT_PULLDOWN_DISABLE | USB_FS_PORT_ENABLE;
+    #endif
 
     NVIC_EnableIRQ(CH32UF2_USB_IRQ);
-
-    #if CH32UF2_CH5XX_LOADER
-        __enable_irq();
-    #endif
 
 }
 
