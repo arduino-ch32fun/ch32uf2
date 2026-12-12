@@ -243,8 +243,7 @@
 
     static inline void ch32uf2_init(void) {
 
-        static volatile CH32UF2V103TapState tap __attribute__((section(".noinit")));
-        ch32uf2_v103_double_tap(&tap);
+        ch32uf2_v103_double_tap();
 
     }
 #elif defined(CH570_CH572)

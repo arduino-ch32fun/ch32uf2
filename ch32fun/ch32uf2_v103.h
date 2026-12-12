@@ -5,15 +5,11 @@
 #include "ch32fun.h"
 #include "ch32uf2_timing.h"
 #include "ch32uf2_marker.h"
+#include "ch32uf2_reset_tap.h"
 
 #ifndef CH32V10x
     #error ch32uf2_v103.h requires a CH32V103 ch32fun target
 #endif
-
-typedef struct {
-    uint32_t magic;
-    uint32_t inverse;
-} CH32UF2V103TapState;
 
 static inline uint32_t ch32uf2_read_marker(void) {
 
@@ -41,6 +37,7 @@ static inline bool ch32uf2_v103_enter(void) {
     }
 
     __disable_irq();
+    ch32uf2_reset_tap_end();
 
     volatile uint8_t* usb = (volatile uint8_t*)0x40023400UL;
     usb[0] = RB_UC_RESET_SIE | RB_UC_CLR_ALL;
@@ -84,56 +81,28 @@ static inline bool ch32uf2_v103_enter(void) {
 
 }
 
-static inline void ch32uf2_v103_disarm_double_tap(volatile CH32UF2V103TapState* state) {
-
-    state->magic = 0;
-    state->inverse = 0;
-
+static inline void ch32uf2_v103_disarm_double_tap(void) {
+    ch32uf2_reset_tap_end();
 }
 
-// The caller keeps state in SRAM that startup does not clear, such as .noinit.
-// Returns true when the caller must clear the request after the tap window.
-static inline bool ch32uf2_v103_arm_double_tap(volatile CH32UF2V103TapState* state) {
+// Returns true when the caller must close the window after 500 ms.
+static inline bool ch32uf2_v103_arm_double_tap(void) {
 
-    const uint32_t magic = 0x44544632UL;
-    const uint32_t flags = RCC->RSTSCKR;
-    const bool reset_trigger = !(flags & RCC_PORRSTF) &&
-                               (flags & (RCC_PINRSTF | RCC_SFTRSTF)) &&
-                               ch32uf2_v103_installed();
-    RCC->RSTSCKR |= RCC_RMVF;
-
-    if ( reset_trigger && state->magic == magic && state->inverse == ~magic ) {
-
-        if ( ch32uf2_v103_enter() ) {
-
-            __builtin_unreachable();
-
-        }
-
+    if ( !ch32uf2_v103_installed() ) {
+        return false;
     }
 
-    ch32uf2_v103_disarm_double_tap(state);
-
-    if ( reset_trigger ) {
-
-        state->magic = magic;
-        state->inverse = ~magic;
-
+    bool armed;
+    if ( ch32uf2_reset_tap_begin(&armed) ) {
+        ch32uf2_v103_enter();
     }
-
-    return reset_trigger;
-
+    return armed;
 }
 
-// Convenience entry for applications that don't maintain a millisecond tick.
-static inline void ch32uf2_v103_double_tap(volatile CH32UF2V103TapState* state) {
+static inline void ch32uf2_v103_double_tap(void) {
 
-    if ( ch32uf2_v103_arm_double_tap(state) ) {
-
+    if ( ch32uf2_v103_arm_double_tap() ) {
         Delay_Ms(CH32UF2_DOUBLE_TAP_MS);
-
-        ch32uf2_v103_disarm_double_tap(state);
-
+        ch32uf2_v103_disarm_double_tap();
     }
-
 }

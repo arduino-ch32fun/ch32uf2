@@ -105,7 +105,8 @@ static uint32_t lba;
 static uint16_t sectors_left;
 static CBW cbw __attribute__((aligned(4)));
 static CSW csw __attribute__((aligned(4)));
-static uint16_t expected_blocks;
+// -1: image verified, awaiting CSW ACK. Below -1: USB grace-period countdown.
+static int32_t expected_blocks;
 static uint16_t written_blocks;
 static uint8_t written_map[32];
 static constexpr unsigned flash_sector_size = 1024;
@@ -205,6 +206,13 @@ static __attribute__((noinline, noclone)) void clear_sector(unsigned count) {
 
     }
 
+}
+
+// Also gives the host time to observe USB detachment before restarting.
+static __attribute__((noinline)) void usb_detach(void) {
+    usb_register8(USB_CONTROL_REG) = RB_UC_RESET_SIE | RB_UC_CLR_ALL;
+    uint32_t delay = 0x01100000;
+    __asm__ volatile ("1: addi %0, %0, -1\n\tbnez %0, 1b" : "+r" (delay));
 }
 
 static void bot_reset(void) {
@@ -493,9 +501,9 @@ static void accept_sector(void) {
         if ( (first_sector[0] & 0x7f) != 0x6f || !port_flash_page(0, first_sector, length) ) {
 
             csw.status = BOT_STATUS_FAILED;
+        } else {
+            expected_blocks = -1;
         }
-
-        expected_blocks = 0xffff;
 
     }
 
@@ -574,6 +582,12 @@ static void bulk_in(void) {
 
     } else if ( bot_state == BOT_CSW ) {
 
+        // Start once after the final CSW ACK; host polling must not postpone reboot.
+        if ( expected_blocks == -1 ) {
+            // Count polling passes to keep the restart path within 2 KiB.
+            expected_blocks = -(1 << 22);
+        }
+
         bot_reset();
 
     }
@@ -581,6 +595,9 @@ static void bulk_in(void) {
 }
 
 static void clock_init(void) {
+
+    // A later upload restart must not inherit a recovery-entry reset tap.
+    RCC->RSTSCKR |= RCC_RMVF;
 
     EXTEN->EXTEN_CTR |= EXTEN_PLL_HSI_PRE;
     RCC->CFGR0 = 0x001c0400;
@@ -703,11 +720,7 @@ static void start_usb(void) {
 
     EXTEN->EXTEN_CTR |= EXTEN_USBFS_IO_EN;
 
-    usb_register8(USB_CONTROL_REG) = RB_UC_RESET_SIE | RB_UC_CLR_ALL;
-
-    uint32_t reset_delay = 0x01100000;
-
-    __asm__ volatile ("1: addi %0, %0, -1\n\tbnez %0, 1b" : "+r" (reset_delay));
+    usb_detach();
 
     usb_register8(USB_CONTROL_REG) = 0;
     usb_register8(USB_ENDPOINT_4_1_MODE_REG) = RB_UEP1_RX_EN;
@@ -723,7 +736,8 @@ static void start_usb(void) {
 
 }
 
-__attribute__((naked, noreturn)) int main(void) {
+// Keep branch layout compact enough for the fixed 2 KiB boot region.
+__attribute__((naked, noreturn, optimize("no-guess-branch-probability"))) int main(void) {
 
     usb_base = USB_FS_BASE;
 
@@ -732,6 +746,12 @@ __attribute__((naked, noreturn)) int main(void) {
 
     for (;;) {
         usb_poll();
+        // Keep servicing filesystem metadata writes after the final UF2 block.
+        if ( expected_blocks < -1 && ++expected_blocks == -1 ) {
+            usb_detach();
+            PFIC->CFGR = 0xbeef0080;
+            for (;;) {}
+        }
     }
 
 }

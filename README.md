@@ -39,7 +39,7 @@ make ch32v103
 
 The release generates Make targets from the [CH32 pin catalog](https://github.com/arduino-ch32fun/ch32_pin_data/blob/main/all_parts.json). Run `python3 scripts/generate_targets.py` to refresh the checked-in `targets.mk`. Build output is grouped by model under `.make/`.
 
-Back up the factory loader, then use the chip-specific minichlink procedure to install and verify CH32UF2 in system flash. Select the image for the target package and USB port. For H417, use `h417_fs` or `h417_hs`. For V467, select the `_usb1` or `_usb2` target for your package. For X315, use `ch32x315ccu6`, `ch32x315mcu6`, or `ch32x315wcu6`; these use USBHS. Once the loader is running, mount its drive and copy the application’s `.uf2` file to it.
+Back up the factory loader, then use the chip-specific minichlink procedure to install and verify CH32UF2 in system flash. Select the image for the target package and USB port. For H417, use `h417_fs` or `h417_hs`. For V467, select the `_usb1` or `_usb2` target for your package. For X315, use `ch32x315ccu6`, `ch32x315mcu6`, or `ch32x315wcu6`; these use USBHS. Once the loader is running, mount its drive and copy the application’s `.uf2` file to it. The V103 loader automatically starts the application after verifying the complete image, acknowledging USB status, and allowing pending filesystem writes to finish. Incomplete or failed uploads stay in UF2.
 
 ### Python installers
 
@@ -127,6 +127,10 @@ X315 uses HSI and hardware USB SOF clock calibration. Call `ch32uf2_init()` afte
 entry uses those flags, with no retained application RAM section or linker-script
 modification. Explicit entry writes a transient SRAM request immediately before
 resetting into the boot region; the loader consumes it before initializing its stack.
+
+V103 double-tap entry uses reset-status flags and requires no retained RAM section
+or linker-script modification. Call `ch32uf2_init()` after `SystemInit()` and
+before application code clears those flags or starts USB.
 
 ### 1200-baud CDC touch
 
