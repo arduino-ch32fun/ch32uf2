@@ -6,6 +6,7 @@
 register unsigned long usb_base asm ("s1");
 
 #include "ch32fun.h"
+#include "../ch32fun/ch32uf2_reset_pin.h"
 #include "../ch32fun/ch32uf2_timing.h"
 #include "../common/boards.h"
 #include "../common/uf2.h"
@@ -704,15 +705,22 @@ int main(void) {
     uint32_t request_magic = request[0];
     uint32_t request_inverse = request[1];
 
-    if ((request_magic != 0x32465554 || request_inverse != ~0x32465554UL) &&
-        (request_magic != 0x44544632 || request_inverse != ~0x44544632UL)) {
+    if ((request_magic != 0x32465554 || request_inverse != ~0x32465554UL)
+        #if CH32UF2_HAS_RESET_PIN
+            && (request_magic != 0x44544632 || request_inverse != ~0x44544632UL)
+        #endif
+    ) {
 
-        request[0] = 0x44544632;
-        request[1] = ~0x44544632UL;
+        #if CH32UF2_HAS_RESET_PIN
+            request[0] = 0x44544632;
+            request[1] = ~0x44544632UL;
+        #endif
 
         if ((first & 0x7f) == 0x6f && RCC->RSTSCKR != 0x10000000 ) {
 
-            delay_ms(CH32UF2_DOUBLE_TAP_MS);
+            #if CH32UF2_HAS_RESET_PIN
+                delay_ms(CH32UF2_DOUBLE_TAP_MS);
+            #endif
 
             request[0] = request[1] = 0;
 

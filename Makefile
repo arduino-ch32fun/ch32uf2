@@ -121,7 +121,7 @@ $(foreach target,$(v103_targets),$(eval $(call v103_loader,$(target))))
 
 x035_targets := $(filter ch32x035%,$(TARGETS))
 define x035_loader
-$(eval $(call loader,$(1),$(CH32FUN)/ch32fun.c CH32X035/start.S CH32X035/main.c common/recovery_system_reset.S common/marker.c common/usb_strings.cpp,CH32X035/boot.ld,-Oz -ffixed-s1 -fno-jump-tables -mshorten-memrefs $(march) -ICH32X035,-nostdlib,-lgcc))
+$(eval $(call loader,$(1),$(CH32FUN)/ch32fun.c CH32X035/start.S CH32X035/main.c common/recovery_system_reset.S common/marker.c common/usb_strings.cpp,CH32X035/boot.ld,-Oz -ffixed-s1 -fno-jump-tables -mshorten-memrefs $(march) -D$($(1)_chip)=1 -ICH32X035,-nostdlib,-lgcc))
 pad_$(1) := --gap-fill 0xff --pad-to 0xd00
 endef
 $(foreach target,$(x035_targets),$(eval $(call x035_loader,$(target))))

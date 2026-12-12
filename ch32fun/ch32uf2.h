@@ -4,9 +4,10 @@
 #include <stdint.h>
 #include "ch32fun.h"
 #include "ch32uf2_marker.h"
+#include "ch32uf2_reset_pin.h"
 #include "ch32uf2_timing.h"
 
-#if defined(CH32H41x) || defined(CH32X03x) || defined(CH32X315)
+#if defined(CH32H41x) || (defined(CH32X03x) && CH32UF2_HAS_RESET_PIN) || defined(CH32X315)
     #include "ch32uf2_reset_tap.h"
 #endif
 
@@ -137,6 +138,8 @@
     // Call on every startup after SystemInit and before starting application USB.
     static inline void ch32uf2_init(void) {
 
+        #if CH32UF2_HAS_RESET_PIN
+
         if ( !ch32uf2_installed() ) {
 
             return;
@@ -186,6 +189,8 @@
                 Delay_Ms(CH32UF2_DOUBLE_TAP_MS);
                 ch32uf2_reset_tap_end();
             }
+        #endif
+
         #endif
 
     }
