@@ -78,12 +78,19 @@
 
         // A link established while trying another trim may have fallen back
         // to full speed. Negotiate once more with the measured trim selected.
-        if ( !calibration.retried_high_speed && calibration.best_error != UINT32_MAX && !ch32uf2_usb_hsi_high_speed() ) {
+        if ( ch32uf2_usb_hsi_high_speed() ) {
+            calibration.retried_high_speed = false;
+        } else if ( !calibration.retried_high_speed && calibration.best_error != UINT32_MAX ) {
 
             calibration.retried_high_speed = true;
             calibration.verifying = true;
 
-            change_trim(calibration.trim, funSysTick32());
+            const uint32_t now = funSysTick32();
+
+            change_trim(calibration.trim, now);
+
+            // Give the host time to discard the previous full-speed connection.
+            calibration.deadline = now + 1000U * HSI_TICKS_PER_FRAME;
 
             return;
 
@@ -332,7 +339,20 @@
         if ( calibration.retry_on_reset ) {
             ch32uf2_usb_hsi_begin();
         } else {
+
             calibration.samples = 0;
+
+            // A later host reset can fall back to full speed after calibration
+            // finished. Let negotiation settle, then check the link at the
+            // selected trim. A full-speed-only host gets only one reconnect.
+            if ( !calibration.active && !calibration.retried_high_speed && calibration.best_error != UINT32_MAX ) {
+
+                calibration.active = true;
+                calibration.verifying = true;
+                calibration.deadline = funSysTick32() + 250U * HSI_TICKS_PER_FRAME;
+
+            }
+
         }
 
     }
