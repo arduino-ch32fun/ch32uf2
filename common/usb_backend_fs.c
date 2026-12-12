@@ -224,6 +224,10 @@ static void service_usb(void) {
             // The token reaches idle after any earlier IN or OUT completes.
             // SETUP_ACT then reports EP0 SETUP while the endpoint field is stale.
             const bool setup = token == USB_TOKEN_SETUP && (status & RB_UIS_SETUP_ACT);
+        #elif defined(CH32H417)
+            // SETUP reports EP0, but the endpoint field can retain the previous
+            // endpoint (including a NAKed CDC notification IN).
+            const bool setup = token == USB_TOKEN_SETUP;
         #else
             const bool setup = token == USB_TOKEN_SETUP && endpoint == 0;
         #endif
