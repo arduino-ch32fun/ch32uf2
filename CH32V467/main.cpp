@@ -277,12 +277,9 @@ extern "C" void board_reset_upload() {
 
 void loaderSetup() {
 
-    // ESIG_FLACAP reports total CodeFlash in KiB, including wait-state flash.
-    const uint32_t detected = *reinterpret_cast<const volatile uint16_t *>(0x1ffff7e0UL) * 1024U;
-    
-    if ( detected <= CH32UF2_FLASH_SIZE && detected % sectorSize == 0 ) {
-        flashCapacity = detected;
-    }
+    // Supported V467 parts expose 992 KiB of CodeFlash. The signature's
+    // capacity field describes the zero-wait region, not the full address range.
+    flashCapacity = CH32UF2_FLASH_SIZE;
 
     if ( prepareUsbClock() ) {
         ch32uf2_usb_init();
@@ -293,7 +290,9 @@ void loaderSetup() {
 void loaderPoll() {
 
     #if CH32UF2_USB_HS_HSI_CALIBRATION
+
         ch32uf2_usb_hsi_service();
+
     #endif
 
     if (resetAt && int32_t(loaderMillis() - resetAt) >= 0) {
