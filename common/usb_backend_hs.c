@@ -219,9 +219,14 @@ static void attach_usb(void) {
 
 #if CH32UF2_USB_HS_HSI_CALIBRATION
 
+    bool ch32uf2_usb_hsi_high_speed(void) {
+        return (USBHSD->SPEED_TYPE & USBHS_USB_SPEED_TYPE) == USBHS_USB_SPEED_HIGH;
+    }
+
     uint16_t ch32uf2_usb_hsi_frame(void) {
 
-        return (USBHSD->SPEED_TYPE & USBHS_USB_SPEED_TYPE) == USBHS_USB_SPEED_HIGH ? USBHSD->FRAME_NO : UINT16_MAX;
+        const uint16_t frame = USBHSD->FRAME_NO;
+        return ch32uf2_usb_hsi_high_speed() ? frame : frame & 0x7ff;
 
     }
 

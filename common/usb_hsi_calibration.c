@@ -31,7 +31,7 @@
         HSI_TRIM_MAX = 31,
         HSI_TICKS_PER_FRAME = FUNCONF_SYSTEM_CORE_CLOCK / 1000,
         HSI_TICKS_PER_MICROFRAME = HSI_TICKS_PER_FRAME / 8,
-        HSI_CALIBRATION_MICROFRAMES = 256,
+        HSI_CALIBRATION_MICROFRAMES = 8192,
         HSI_CALIBRATION_TICKS = HSI_TICKS_PER_MICROFRAME * HSI_CALIBRATION_MICROFRAMES,
         USBHS_MICROFRAME_MASK = 0x3fff,
 
@@ -52,9 +52,11 @@
         uint32_t deadline;
         uint32_t first_tick;
         uint32_t last_tick;
+        uint32_t last_poll_tick;
         uint32_t tried;
         uint32_t best_error;
         uint16_t last_microframe;
+        uint16_t last_observed_microframe;
         uint16_t samples;
         uint8_t factory_trim;
         uint8_t trim;
@@ -67,9 +69,25 @@
         volatile bool active;
         bool bulk_out_pending;
         bool retry_on_reset;
+        bool retried_high_speed;
     } calibration;
 
+    static void change_trim(unsigned trim, uint32_t now);
+
     static void finish_calibration(void) {
+
+        // A link established while trying another trim may have fallen back
+        // to full speed. Negotiate once more with the measured trim selected.
+        if ( !calibration.retried_high_speed && calibration.best_error != UINT32_MAX && !ch32uf2_usb_hsi_high_speed() ) {
+
+            calibration.retried_high_speed = true;
+            calibration.verifying = true;
+
+            change_trim(calibration.trim, funSysTick32());
+
+            return;
+
+        }
 
         calibration.active = false;
         calibration.retry_on_reset = calibration.best_error == UINT32_MAX && !calibration.bulk_out_pending;
@@ -104,7 +122,7 @@
 
             int32_t microframes = calibration.samples - 1;
             error = (int32_t)(calibration.last_tick - calibration.first_tick) - microframes * HSI_TICKS_PER_MICROFRAME;
-            error = error * HSI_CALIBRATION_MICROFRAMES / microframes;
+            error = (int64_t)error * HSI_CALIBRATION_MICROFRAMES / microframes;
 
         }
 
@@ -112,7 +130,9 @@
 
         if ( calibration.verifying ) {
 
-            if ( calibration.trim != calibration.factory_trim && (!measured || magnitude > calibration.best_error + HSI_TARGET_ERROR_TICKS) ) {
+            // Host reset/re-enumeration can outlast the verification window.
+            // Without a new measurement, retain the best measured trim.
+            if ( calibration.trim != calibration.factory_trim && measured && magnitude > calibration.best_error + HSI_TARGET_ERROR_TICKS ) {
 
                 calibration.restore_factory = true;
 
@@ -191,6 +211,8 @@
     static void service_calibration(void) {
 
         const uint32_t now = funSysTick32();
+        const uint32_t poll_gap = now - calibration.last_poll_tick;
+        calibration.last_poll_tick = now;
 
         if ( calibration.detached ) {
 
@@ -198,7 +220,7 @@
 
                 calibration.detached = false;
                 calibration.samples = 0;
-                calibration.deadline = now + 600U * HSI_TICKS_PER_FRAME;
+                calibration.deadline = now + 4000U * HSI_TICKS_PER_FRAME;
 
                 ch32uf2_usb_hsi_attach();
 
@@ -217,13 +239,29 @@
         uint16_t frame = ch32uf2_usb_hsi_frame();
         uint16_t microframe = ((frame & 0x7ff) << 3) | (frame >> 13);
 
-        if ( frame != UINT16_MAX && microframe != calibration.last_microframe ) {
+        if ( frame != UINT16_MAX && microframe != calibration.last_observed_microframe ) {
+
+            calibration.last_observed_microframe = microframe;
+
+            // An interrupt can delay observation of a frame boundary. Keep
+            // those samples out of the oscillator frequency measurement.
+            if ( poll_gap > HSI_TICKS_PER_MICROFRAME ) {
+
+                if ( (int32_t)(now - calibration.deadline) >= 0 ) {
+                    choose_trim(now, false);
+                }
+
+                return;
+
+            }
 
             uint16_t delta = (microframe - calibration.last_microframe) & USBHS_MICROFRAME_MASK;
             uint32_t elapsed = now - calibration.last_tick;
             uint32_t expected = delta * HSI_TICKS_PER_MICROFRAME;
 
-            if ( !calibration.samples || delta > 16 || elapsed < expected * 3 / 4 || elapsed > expected * 5 / 4 ) {
+            const uint32_t observation_slack = 2U * HSI_TICKS_PER_MICROFRAME;
+
+            if ( !calibration.samples || delta > 16 || elapsed + observation_slack < expected || elapsed > expected + observation_slack ) {
 
                 calibration.first_tick = now;
                 calibration.samples = 1;
@@ -284,7 +322,7 @@
         calibration.center = calibration.factory_trim;
         calibration.tried = 1UL << calibration.factory_trim;
         calibration.best_error = UINT32_MAX;
-        calibration.deadline = funSysTick32() + 600U * HSI_TICKS_PER_FRAME;
+        calibration.deadline = funSysTick32() + 4000U * HSI_TICKS_PER_FRAME;
         calibration.active = true;
 
     }
