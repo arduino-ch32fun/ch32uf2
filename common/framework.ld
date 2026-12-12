@@ -1,6 +1,6 @@
 /* Based on the ch32fun linker layout, distributed under the MIT license.
  * See third_party/ch32fun/LICENSE for the upstream notices and license terms.
- * Link the H417 and V467 loaders entirely within their replaceable system regions.
+ * Link the H417, V467 and X315 loaders entirely within their replaceable system regions.
  * The environment selects the region and entry point through linker flags.
  */
 ENTRY(InterruptVector)
@@ -13,10 +13,10 @@ MEMORY
     ITCM (xrw) : ORIGIN = 0x200a0000, LENGTH = DEFINED(__ch32uf2_h417) ? 128K : 0
     DTCM (xrw) : ORIGIN = 0x200c0000, LENGTH = DEFINED(__ch32uf2_h417) ? 256K : 0
     RAM (xrw) : ORIGIN = DEFINED(__ch32uf2_h417) ? 0x20100000 : 0x20000000,
-                LENGTH = DEFINED(__ch32uf2_h417) ? 512K - 8 : 136K - 16
+                LENGTH = DEFINED(__ch32uf2_h417) ? 512K - 8 : DEFINED(__ch32uf2_x315) ? 64K - 16 : 136K - 16
 }
 
-ASSERT(DEFINED(__ch32uf2_h417) != DEFINED(__ch32uf2_v467),
+ASSERT(DEFINED(__ch32uf2_h417) + DEFINED(__ch32uf2_v467) + DEFINED(__ch32uf2_x315) == 1,
        "Select exactly one CH32UF2 system region")
 
 SECTIONS
@@ -162,6 +162,7 @@ SECTIONS
   PROVIDE( _end = _ebss);
   PROVIDE( end = . );
   PROVIDE(_eusrstack = ORIGIN(RAM) + LENGTH(RAM));
+  ASSERT(_ebss + 2048 <= _eusrstack, "CH32UF2 requires 2 KiB of stack space")
   PROVIDE(_v3f_stack = _eusrstack);
   PROVIDE( _v5f_stack = ORIGIN(DTCM) + LENGTH(DTCM));
   /DISCARD/ : {

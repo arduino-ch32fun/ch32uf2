@@ -269,12 +269,14 @@ void ch32uf2_usb_hw_init(void) {
     #if CH32UF2_USB_HS_HSI_CALIBRATION
 
         #if defined(CH32H41x)
-            const uint32_t reference = RCC->PLLCFGR2 & RCC_USBHSPLLSRC;
-        #else
-            const uint32_t reference = RCC->CFGR2 & RCC_USBHSPLLSRC;
+            const bool hsi = (RCC->PLLCFGR2 & RCC_USBHSPLLSRC) == RCC_USBHSPLLSRC_HSI;
+        #elif defined(CH32V467)
+            const bool hsi = (RCC->CFGR2 & RCC_USBHSPLLSRC) == RCC_USBHSPLLSRC_HSI;
+        #elif defined(CH32X315)
+            const bool hsi = (RCC->CFGR2 & RCC_USBHSPLLSRCC) == RCC_USBHSPLLSRCC_HSI;
         #endif
 
-        if ( reference == RCC_USBHSPLLSRC_HSI ) {
+        if ( hsi ) {
             ch32uf2_usb_hsi_begin();
         }
 

@@ -146,7 +146,7 @@ def commands(target, executable, image, backup, readback, programmer=None, seria
     ch5xx = target.family in ("CH570", "CH572", "CH573", "CH582", "CH583", "CH584", "CH585", "CH592")
     prepare = ["-B"] if ch5xx else ["-A"]
 
-    if not ch5xx and target.family != "CH32V467":
+    if not ch5xx and target.family not in ("CH32V467", "CH32X315"):
         prepare += ["-U"]
 
     return [

@@ -53,6 +53,15 @@ $(v467_headers)/ch32fun.h: $(CH32FUN)/ch32fun.h Makefile $(TARGET_FILE) $(WORK_D
 	    awk '/#include "ch32h41xhw.h"/ { print; print "#elif defined(CH32V4x7)"; print "#include \"ch32v4x7hw.h\""; found = 1; next } { print } END { if (!found) exit 1 }' "$<" > "$@"; \
 	fi
 
+x315_headers := $(WORK_DIR)/x315-headers
+$(x315_headers)/ch32fun.h: $(CH32FUN)/ch32fun.h Makefile $(WORK_DIR)/options
+	@mkdir -p "$(@D)"
+	@if grep -q '#include "ch32x3x5hw.h"' "$<"; then \
+	    cp "$<" "$@"; \
+	else \
+	    awk '/#include "ch32h41xhw.h"/ { print; print "#elif defined(CH32X3x5)"; print "#include \"ch32x3x5hw.h\""; found = 1; next } { print } END { if (!found) exit 1 }' "$<" > "$@"; \
+	fi
+
 all: $(TARGETS)
 list:
 	@printf '%s\n' $(TARGETS)
@@ -67,7 +76,7 @@ common_flags = -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -f
 march = -march=rv32imac_zicsr_zifencei
 classic_sources = common/boards.c common/main.c common/marker.c common/uf2.c common/usb_device.c common/usb_strings.cpp
 loader_runtime_sources = common/loader_start.S common/loader_runtime.cpp common/memory.c common/marker.c common/uf2.c common/usb_device.c common/usb_strings.cpp common/usb_hsi_calibration.c
-headers := $(wildcard common/*.h ch32fun/*.h common/freestanding/*.h CH5xx/*.h CH32V103/*.h CH32X035/*.h CH32V467/*.h $(CH32FUN)/*.h)
+headers := $(wildcard $(CH32FUN)/*.h CH32V103/*.h CH32V467/*.h CH32X035/*.h CH32X315/*.h CH5xx/*.h ch32fun/*.h common/*.h common/freestanding/*.h)
 
 .PHONY: $(TARGETS) FORCE
 FORCE:
@@ -156,7 +165,7 @@ $(WORK_DIR)/$(1)/ch32fun.o: $(CH32FUN)/ch32fun.c $(headers) Makefile $(TARGET_FI
 $(eval $(call loader,$(1),$(classic_sources) $(3) $(4) $(WORK_DIR)/$(1)/ch32fun.o,common/boot.ld,$(2),-nostdlib -Wl$(comma)--defsym=__ram_size=$($(1)_ram),-lgcc))
 endef
 
-classic_targets := $(filter-out $(v103_targets) $(x035_targets) $(ch5xx_targets) h417_% ch32h417% ch32v467%,$(TARGETS))
+classic_targets := $(filter-out $(v103_targets) $(x035_targets) $(ch5xx_targets) h417_% ch32h417% ch32v467% ch32x315%,$(TARGETS))
 v30_targets := $(filter ch32v30% ch32v317%,$(classic_targets))
 v20_targets := $(filter-out $(v30_targets),$(classic_targets))
 classic_flags = -Os $(march) -Icommon
@@ -178,6 +187,10 @@ $(foreach t,$(filter h417_% ch32h417%,$(TARGETS)),$(eval $(call loader,$(t),$(lo
 v467_flags = $(loader_runtime_flags) -DCH32V4x7 -DCH32V467 -DCH32UF2_CPU_HZ=200000000UL -DCH32UF2_V467_HSE=$(CH32UF2_V467_HSE)UL -DCH32UF2_USB_SPEED_$(CH32UF2_V467_USB_SPEED)=1
 v467_link = -nostdlib -Wl$(comma)--defsym=__ch32uf2_v467=1$(comma)--entry=v467_uf2_entry
 $(foreach t,$(filter ch32v467%,$(TARGETS)),$(eval $(call loader,$(t),$(loader_runtime_sources) CH32V467/entry.S CH32V467/main.cpp common/usb_backend_hsd.c,common/framework.ld,-I$(v467_headers) -idirafter CH32V467 $(v467_flags) -DCH32UF2_V467_USB_PORT=$(if $(filter %usb1,$(t)),1,2),$(v467_link),-lgcc,$(v467_headers)/ch32fun.h)))
+
+x315_flags = $(loader_runtime_flags) -DCH32X3x5 -DCH32X315 -DCH32UF2_USB_HS=1 -DCH32UF2_CPU_HZ=20000000UL
+x315_link = -nostdlib -Wl$(comma)--defsym=__ch32uf2_x315=1$(comma)--entry=x315_uf2_entry
+$(foreach t,$(filter ch32x315%,$(TARGETS)),$(eval $(call loader,$(t),$(loader_runtime_sources) CH32X315/entry.S CH32X315/main.cpp common/usb_backend_hsd.c,common/framework.ld,-I$(x315_headers) -idirafter CH32X315 $(x315_flags),$(x315_link),-lgcc,$(x315_headers)/ch32fun.h)))
 
 endif
 

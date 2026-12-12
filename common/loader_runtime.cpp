@@ -1,6 +1,6 @@
 #include "common.h"
 
-#if defined(CH32H417) || defined(CH32V467)
+#if defined(CH32H417) || defined(CH32V467) || defined(CH32X315)
 
 #include "loader_runtime.h"
 
@@ -25,9 +25,14 @@ uint32_t loaderMillis() {
 
 extern "C" void loader_main() {
 
+    #if defined(CH32X315)
+        // Entry into UF2 closes the application double-tap window.
+        RCC->RSTSCKR |= RCC_RMVF;
+    #endif
+
     #if defined(CH32V467)
         ch32v4x7_clock_init();
-    #else
+    #elif !defined(CH32X315)
         FLASH->ACTLR = (FLASH->ACTLR & ~3UL) | FLASH_ACTLR_EHMOD;
     #endif
 

@@ -61,6 +61,9 @@ $(eval $(call target_config,ch32x035f8u6,CH32X035F8U6,63488,20480,fs,,0,ch32x035
 $(eval $(call target_config,ch32x035g8r6,CH32X035G8R6,63488,20480,fs,,0,ch32x035,ch32x035g8r6))
 $(eval $(call target_config,ch32x035g8u6,CH32X035G8U6,63488,20480,fs,,0,ch32x035,ch32x035g8u6))
 $(eval $(call target_config,ch32x035r8t6,CH32X035R8T6,63488,20480,fs,,0,ch32x035,ch32x035r8t6))
+$(eval $(call target_config,ch32x315ccu6,CH32X315CCU6,491520,65536,hs,,0,ch32x315,ch32x315ccu6))
+$(eval $(call target_config,ch32x315mcu6,CH32X315MCU6,491520,65536,hs,,0,ch32x315,ch32x315mcu6))
+$(eval $(call target_config,ch32x315wcu6,CH32X315WCU6,491520,65536,hs,,0,ch32x315,ch32x315wcu6))
 $(eval $(call target_config,ch570d,CH570D,245760,12288,fs,,0,ch570,ch570d))
 # CH570E: USB data pins are not bonded.
 $(eval $(call target_config,ch570q,CH570Q,245760,12288,fs,,0,ch570,ch570q))

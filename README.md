@@ -16,7 +16,7 @@ The table covers families with native USB device hardware. Hardware results appl
 | CH32V303 / CH32V305 / CH32V307 / CH32V317 | V305RBT6 and V307VCT6 tested on FS and HS. V303 FS and V317 FS/HS pending                     |
 | CH32V407 / CH32V467                       | V467WEU6 tested on USB1 and USB2 at FS and HS. V407 is pending.                               |
 | CH32X033 / CH32X035                       | X035F8U6, X035G8U6 tested. X033 is pending.                                                   |
-| CH32X305 / CH32X315                       | Pending.                                                                                      |
+| CH32X305 / CH32X315                       | X315MCU6 tested on HS. X305 and SuperSpeed are pending.                                                                                      |
 | CH564                                     | Pending.                                                                                      |
 | CH565 / CH569                             | Pending.                                                                                      |
 | CH570 / CH572                             | CH572D tested. CH570D, CH570Q, CH572Q and CH572R pending. CH570E lacks bonded USB data pins.  |
@@ -39,7 +39,7 @@ make ch32v103
 
 The release generates Make targets from the [CH32 pin catalog](https://github.com/arduino-ch32fun/ch32_pin_data/blob/main/all_parts.json). Run `python3 scripts/generate_targets.py` to refresh the checked-in `targets.mk`. Build output is grouped by model under `.make/`.
 
-Back up the factory loader, then use the chip-specific minichlink procedure to install and verify CH32UF2 in system flash. Select the image for the target package and USB port. For H417, use `h417_fs` or `h417_hs`. For V467, select the `_usb1` or `_usb2` target for your package. Once the loader is running, mount its drive and copy the application’s `.uf2` file to it.
+Back up the factory loader, then use the chip-specific minichlink procedure to install and verify CH32UF2 in system flash. Select the image for the target package and USB port. For H417, use `h417_fs` or `h417_hs`. For V467, select the `_usb1` or `_usb2` target for your package. For X315, use `ch32x315ccu6`, `ch32x315mcu6`, or `ch32x315wcu6`; these use USBHS. Once the loader is running, mount its drive and copy the application’s `.uf2` file to it.
 
 ### Python installers
 
@@ -121,6 +121,12 @@ crystal-based CH585 build does not trim HSI.
 ## Entry from a plain ch32fun application
 
 Initialize [the startup helper](ch32fun/ch32uf2.h) as shown in the [ch32fun examples](ch32fun/examples/). Press RESET twice within 500 ms to enter the loader. Follow the helper’s startup and retained-RAM requirements for your target when using a custom linker script. On CH582 and CH583, enable the external reset option and call `ch32uf2_init()` before starting application USB.
+
+X315 uses HSI and hardware USB SOF clock calibration. Call `ch32uf2_init()` after
+`SystemInit()` and before application code clears reset-status flags. Double-tap
+entry uses those flags, with no retained application RAM section or linker-script
+modification. Explicit entry writes a transient SRAM request immediately before
+resetting into the boot region; the loader consumes it before initializing its stack.
 
 ### 1200-baud CDC touch
 

@@ -6,7 +6,11 @@
 #include "ch32uf2_timing.h"
 #include "ch32uf2_marker.h"
 
-#if defined(CH32H41x) || defined(CH32V20x) || defined(CH32V30x) || defined(CH32V467) || defined(CH32X03x)
+#if defined(CH32X315)
+    #include "ch32uf2_reset_tap.h"
+#endif
+
+#if defined(CH32H41x) || defined(CH32V20x) || defined(CH32V30x) || defined(CH32V467) || defined(CH32X03x) || defined(CH32X315)
 
     static inline uint32_t ch32uf2_read_marker(void) {
 
@@ -53,6 +57,30 @@
 
             ch32uf2_enable_backup();
             BKP->DATAR10 = 0xf016;
+
+        #elif defined(CH32X315)
+
+            FLASH->BOOT_MODEKEYR = FLASH_KEY1;
+            FLASH->BOOT_MODEKEYR = FLASH_KEY2;
+            FLASH->STATR = FLASH_STATR_BOOT_MODE;
+
+            // Write the transient request only after the last C operation.
+            // Reset without touching the application's stack again.
+            __asm__ volatile (
+                "li t0, 0x2000fff8\n"
+                "li t1, 0x32465554\n"
+                "sw t1, 0(t0)\n"
+                "not t1, t1\n"
+                "sw t1, 4(t0)\n"
+                "fence iorw, iorw\n"
+                "li t0, 0xe000e048\n"
+                "li t1, 0xbeef0080\n"
+                "sw t1, 0(t0)\n"
+                "1: j 1b"
+                ::: "t0", "t1", "memory"
+            );
+            __builtin_unreachable();
+
         #else
 
             #if defined(CH32H41x)
@@ -100,7 +128,7 @@
 
     }
 
-// For plain ch32fun, call on every startup. V467 must call this before SystemInit.
+// Call on every startup. V467 must call before SystemInit; X315 calls after it.
     static inline void ch32uf2_init(void) {
 
         if ( !ch32uf2_installed() ) {
@@ -149,6 +177,18 @@
 
                 __builtin_unreachable();
 
+            }
+        #elif defined(CH32X315)
+
+            bool armed;
+
+            if ( ch32uf2_reset_tap_begin(&armed) ) {
+                ch32uf2_enter();
+            }
+
+            if ( armed ) {
+                Delay_Ms(CH32UF2_DOUBLE_TAP_MS);
+                ch32uf2_reset_tap_end();
             }
         #else
 

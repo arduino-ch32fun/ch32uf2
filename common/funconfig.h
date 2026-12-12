@@ -2,7 +2,7 @@
 
 // CH32UF2 has its own hidden-region entry point and vector table.
 
-#if defined(CH32H417) || defined(CH32V467)
+#if defined(CH32H417) || defined(CH32V467) || defined(CH32X315)
 
     #define FUNCONF_OVERRIDE_STARTUP 1
     #define FUNCONF_USE_HSI 1

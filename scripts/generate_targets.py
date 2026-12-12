@@ -21,6 +21,7 @@ MODELS = {
     "CH32V317",
     "CH32V467",
     "CH32X035",
+    "CH32X315",
     "CH570",
     "CH572",
     "CH573",
@@ -73,6 +74,9 @@ def memory(chip, model):
 
     if model == "CH32X035":
         return 62, 20, 0
+
+    if model == "CH32X315":
+        return 480, 64, 0
 
     if model in ("CH570", "CH572"):
         return 240, 12, 0
@@ -141,6 +145,9 @@ def controllers(chip, model, package):
 
     if model == "CH32V467":
         return tuple(port for port in ("usb1", "usb2") if {f"USBHS{port[-1]}_DM", f"USBHS{port[-1]}_DP"} <= signals)
+
+    if model == "CH32X315":
+        return ("hs",)
 
     if model == "CH585":
         # The catalog omits USB2 functions; the HS pair is PB12/PB13.

@@ -16,7 +16,7 @@
 
 #endif
 
-#if CH32UF2_USB_HS && !(defined(CH32H417) || defined(CH32V30x_D8C) || defined(CH32V467) || defined(CH585))
+#if CH32UF2_USB_HS && !(defined(CH32H417) || defined(CH32V30x_D8C) || defined(CH32V467) || defined(CH32X315) || defined(CH585))
     #error This chip has no supported CH32UF2 high-speed USB controller
 #endif
 
@@ -60,7 +60,7 @@
     #define CH32UF2_COMMON_MAIN 1
 #endif
 
-#if CH32UF2_COMMON_MAIN || defined(CH32H417) || defined(CH32V467) || defined(CH32UF2_BOARD_CONFIG)
+#if CH32UF2_COMMON_MAIN || defined(CH32H417) || defined(CH32V467) || defined(CH32UF2_BOARD_CONFIG) || defined(CH32X315)
     #define CH32UF2_SHARED_USB 1
 #endif
 
@@ -70,7 +70,7 @@
 
 #if CH32UF2_USB_HS
 
-    #if defined(CH32H417)
+    #if defined(CH32H417) || defined(CH32X315)
 
         #define CH32UF2_USB_HSD_REGISTERS USBHSD
         #define CH32UF2_USB_HSD_IRQ USBHS_IRQn

@@ -5,130 +5,122 @@
 #include "ch32fun.h"
 #include "usb_hsi_calibration.h"
 
-enum {
-    HSI_TRIM_SHIFT = 3,
-    HSI_TRIM_MAX = 31,
-    HSI_TICKS_PER_FRAME = FUNCONF_SYSTEM_CORE_CLOCK / 1000,
-    HSI_TICKS_PER_MICROFRAME = HSI_TICKS_PER_FRAME / 8,
-    HSI_CALIBRATION_MICROFRAMES = 256,
-    HSI_CALIBRATION_TICKS = HSI_TICKS_PER_MICROFRAME * HSI_CALIBRATION_MICROFRAMES,
-    USBHS_MICROFRAME_MASK = 0x3fff,
+#if defined(CH32X315)
 
-    #ifdef CH32V30x
-        HSI_TRIM_STEP_TICKS = HSI_CALIBRATION_TICKS / 400,
-    #else
-        // H417: 50 kHz at 25 MHz. V4x7: 40 kHz at 20 MHz.
-        HSI_TRIM_STEP_TICKS = HSI_CALIBRATION_TICKS / 500,
-    #endif
-
-    HSI_TARGET_ERROR_TICKS = HSI_CALIBRATION_TICKS / 2000,
-
-};
-
-static const int8_t trim_offsets[] = { 0, -1, 1, -2, 2 };
-
-static struct {
-    uint32_t deadline;
-    uint32_t first_tick;
-    uint32_t last_tick;
-    uint32_t tried;
-    uint32_t best_error;
-    uint16_t last_microframe;
-    uint16_t samples;
-    uint8_t factory_trim;
-    uint8_t trim;
-    uint8_t best_trim;
-    uint8_t next_offset;
-    int center;
-    bool detached;
-    bool verifying;
-    bool restore_factory;
-    volatile bool active;
-    bool bulk_out_pending;
-    bool retry_on_reset;
-} calibration;
-
-static void finish_calibration(void) {
-
-    calibration.active = false;
-    calibration.retry_on_reset = calibration.best_error == UINT32_MAX && !calibration.bulk_out_pending;
-
-    if ( calibration.bulk_out_pending ) {
-
-        ch32uf2_usb_hsi_ack_bulk_out();
-
+    // X315 calibrates HSI in hardware from USB SOF timing.
+    void ch32uf2_usb_hsi_begin(void) {
+        USBHSI->HSI_CAL_CR |= USBHSI_CAL_RST;
+        USBHSI->HSI_CAL_CR &= ~USBHSI_CAL_RST;
+        USBHSI->HSI_CAL_CR |= USBHSI_CAL_EN | USBHSI_SOF_FREE;
     }
 
-}
+    void ch32uf2_usb_hsi_bulk_reset(void) {}
 
-static void change_trim(unsigned trim, uint32_t now) {
-
-    // Keep the PHY disconnected while changing the oscillator feeding its PLL.
-    ch32uf2_usb_hsi_detach();
-
-    RCC->CTLR = (RCC->CTLR & ~RCC_HSITRIM) | (trim << HSI_TRIM_SHIFT);
-
-    calibration.trim = trim;
-    calibration.tried |= 1UL << trim;
-    calibration.detached = true;
-    calibration.deadline = now + 250U * HSI_TICKS_PER_FRAME;
-
-}
-
-static void choose_trim(uint32_t now, bool measured) {
-
-    int32_t error = 0;
-
-    if ( measured ) {
-
-        int32_t microframes = calibration.samples - 1;
-        error = (int32_t)(calibration.last_tick - calibration.first_tick) - microframes * HSI_TICKS_PER_MICROFRAME;
-        error = error * HSI_CALIBRATION_MICROFRAMES / microframes;
-
+    void ch32uf2_usb_hsi_bus_reset(void) {
+        USBHSI->HSI_CAL_CR &= ~USBHSI_SFT_RST;
     }
 
-    uint32_t magnitude = error < 0 ? -error : error;
+    bool ch32uf2_usb_hsi_hold_bulk_out(void) { return false; }
 
-    if ( calibration.verifying ) {
+    void ch32uf2_usb_hsi_service(void) {}
 
-        if ( calibration.trim != calibration.factory_trim && (!measured || magnitude > calibration.best_error + HSI_TARGET_ERROR_TICKS) ) {
+#else
 
-            calibration.restore_factory = true;
+    enum {
+        HSI_TRIM_SHIFT = 3,
+        HSI_TRIM_MAX = 31,
+        HSI_TICKS_PER_FRAME = FUNCONF_SYSTEM_CORE_CLOCK / 1000,
+        HSI_TICKS_PER_MICROFRAME = HSI_TICKS_PER_FRAME / 8,
+        HSI_CALIBRATION_MICROFRAMES = 256,
+        HSI_CALIBRATION_TICKS = HSI_TICKS_PER_MICROFRAME * HSI_CALIBRATION_MICROFRAMES,
+        USBHS_MICROFRAME_MASK = 0x3fff,
 
-            change_trim(calibration.factory_trim, now);
+        #ifdef CH32V30x
+            HSI_TRIM_STEP_TICKS = HSI_CALIBRATION_TICKS / 400,
+        #else
+            // H417: 50 kHz at 25 MHz. V4x7: 40 kHz at 20 MHz.
+            HSI_TRIM_STEP_TICKS = HSI_CALIBRATION_TICKS / 500,
+        #endif
 
-            return;
+        HSI_TARGET_ERROR_TICKS = HSI_CALIBRATION_TICKS / 2000,
+
+    };
+
+    static const int8_t trim_offsets[] = { 0, -1, 1, -2, 2 };
+
+    static struct {
+        uint32_t deadline;
+        uint32_t first_tick;
+        uint32_t last_tick;
+        uint32_t tried;
+        uint32_t best_error;
+        uint16_t last_microframe;
+        uint16_t samples;
+        uint8_t factory_trim;
+        uint8_t trim;
+        uint8_t best_trim;
+        uint8_t next_offset;
+        int center;
+        bool detached;
+        bool verifying;
+        bool restore_factory;
+        volatile bool active;
+        bool bulk_out_pending;
+        bool retry_on_reset;
+    } calibration;
+
+    static void finish_calibration(void) {
+
+        calibration.active = false;
+        calibration.retry_on_reset = calibration.best_error == UINT32_MAX && !calibration.bulk_out_pending;
+
+        if ( calibration.bulk_out_pending ) {
+
+            ch32uf2_usb_hsi_ack_bulk_out();
 
         }
 
-        finish_calibration();
+    }
 
-        return;
+    static void change_trim(unsigned trim, uint32_t now) {
+
+        // Keep the PHY disconnected while changing the oscillator feeding its PLL.
+        ch32uf2_usb_hsi_detach();
+
+        RCC->CTLR = (RCC->CTLR & ~RCC_HSITRIM) | (trim << HSI_TRIM_SHIFT);
+
+        calibration.trim = trim;
+        calibration.tried |= 1UL << trim;
+        calibration.detached = true;
+        calibration.deadline = now + 250U * HSI_TICKS_PER_FRAME;
 
     }
 
-    if ( measured ) {
+    static void choose_trim(uint32_t now, bool measured) {
 
-        if ( magnitude < calibration.best_error ) {
+        int32_t error = 0;
 
-            if ( calibration.best_error == UINT32_MAX ) {
+        if ( measured ) {
 
-                // Use the nominal trim step to center the search. Measure all
-                // candidate settings since adjacent steps can vary by chip.
-                int correction = (magnitude + HSI_TRIM_STEP_TICKS / 2) / HSI_TRIM_STEP_TICKS;
-                int center = calibration.trim + (error < 0 ? correction : -correction);
+            int32_t microframes = calibration.samples - 1;
+            error = (int32_t)(calibration.last_tick - calibration.first_tick) - microframes * HSI_TICKS_PER_MICROFRAME;
+            error = error * HSI_CALIBRATION_MICROFRAMES / microframes;
 
-                calibration.center = center < 0 ? 0 : center > HSI_TRIM_MAX ? HSI_TRIM_MAX : center;
-                calibration.next_offset = 0;
+        }
+
+        uint32_t magnitude = error < 0 ? -error : error;
+
+        if ( calibration.verifying ) {
+
+            if ( calibration.trim != calibration.factory_trim && (!measured || magnitude > calibration.best_error + HSI_TARGET_ERROR_TICKS) ) {
+
+                calibration.restore_factory = true;
+
+                change_trim(calibration.factory_trim, now);
+
+                return;
 
             }
-
-            calibration.best_error = magnitude;
-            calibration.best_trim = calibration.trim;
-
-        }
-
-        if ( magnitude <= HSI_TARGET_ERROR_TICKS ) {
 
             finish_calibration();
 
@@ -136,161 +128,192 @@ static void choose_trim(uint32_t now, bool measured) {
 
         }
 
-    }
+        if ( measured ) {
 
-    while ( calibration.next_offset < sizeof(trim_offsets) ) {
+            if ( magnitude < calibration.best_error ) {
 
-        int trim = calibration.center + trim_offsets[calibration.next_offset++];
+                if ( calibration.best_error == UINT32_MAX ) {
 
-        if ( trim >= 0 && trim <= HSI_TRIM_MAX && !(calibration.tried & (1UL << trim)) ) {
+                    // Use the nominal trim step to center the search. Measure all
+                    // candidate settings since adjacent steps can vary by chip.
+                    int correction = (magnitude + HSI_TRIM_STEP_TICKS / 2) / HSI_TRIM_STEP_TICKS;
+                    int center = calibration.trim + (error < 0 ? correction : -correction);
 
-            change_trim(trim, now);
+                    calibration.center = center < 0 ? 0 : center > HSI_TRIM_MAX ? HSI_TRIM_MAX : center;
+                    calibration.next_offset = 0;
 
-            return;
+                }
 
-        }
+                calibration.best_error = magnitude;
+                calibration.best_trim = calibration.trim;
 
-    }
+            }
 
-    if ( calibration.trim != calibration.best_trim ) {
-
-        calibration.restore_factory = calibration.best_error == UINT32_MAX;
-        calibration.verifying = !calibration.restore_factory;
-
-        change_trim(calibration.best_trim, now);
-
-        return;
-
-    }
-
-    finish_calibration();
-
-}
-
-static void service_calibration(void) {
-
-    const uint32_t now = funSysTick32();
-
-    if ( calibration.detached ) {
-
-        if ( (int32_t)(now - calibration.deadline) >= 0 ) {
-
-            calibration.detached = false;
-            calibration.samples = 0;
-            calibration.deadline = now + 600U * HSI_TICKS_PER_FRAME;
-
-            ch32uf2_usb_hsi_attach();
-
-            if ( calibration.restore_factory ) {
+            if ( magnitude <= HSI_TARGET_ERROR_TICKS ) {
 
                 finish_calibration();
+
+                return;
 
             }
 
         }
 
-        return;
+        while ( calibration.next_offset < sizeof(trim_offsets) ) {
 
-    }
+            int trim = calibration.center + trim_offsets[calibration.next_offset++];
 
-    uint16_t frame = ch32uf2_usb_hsi_frame();
-    uint16_t microframe = ((frame & 0x7ff) << 3) | (frame >> 13);
+            if ( trim >= 0 && trim <= HSI_TRIM_MAX && !(calibration.tried & (1UL << trim)) ) {
 
-    if ( frame != UINT16_MAX && microframe != calibration.last_microframe ) {
+                change_trim(trim, now);
 
-        uint16_t delta = (microframe - calibration.last_microframe) & USBHS_MICROFRAME_MASK;
-        uint32_t elapsed = now - calibration.last_tick;
-        uint32_t expected = delta * HSI_TICKS_PER_MICROFRAME;
+                return;
 
-        if ( !calibration.samples || delta > 16 || elapsed < expected * 3 / 4 || elapsed > expected * 5 / 4 ) {
-
-            calibration.first_tick = now;
-            calibration.samples = 1;
-
-        } else {
-
-            calibration.samples += delta;
+            }
 
         }
 
-        calibration.last_microframe = microframe;
-        calibration.last_tick = now;
+        if ( calibration.trim != calibration.best_trim ) {
 
-        if ( calibration.samples > HSI_CALIBRATION_MICROFRAMES ) {
+            calibration.restore_factory = calibration.best_error == UINT32_MAX;
+            calibration.verifying = !calibration.restore_factory;
 
-            choose_trim(now, true);
+            change_trim(calibration.best_trim, now);
 
             return;
 
         }
 
-    }
-
-    if ( (int32_t)(now - calibration.deadline) >= 0 ) {
-
-        choose_trim(now, false);
+        finish_calibration();
 
     }
 
-}
+    static void service_calibration(void) {
 
-void ch32uf2_usb_hsi_service(void) {
+        const uint32_t now = funSysTick32();
 
-    if ( !calibration.active ) {
-        return;
+        if ( calibration.detached ) {
+
+            if ( (int32_t)(now - calibration.deadline) >= 0 ) {
+
+                calibration.detached = false;
+                calibration.samples = 0;
+                calibration.deadline = now + 600U * HSI_TICKS_PER_FRAME;
+
+                ch32uf2_usb_hsi_attach();
+
+                if ( calibration.restore_factory ) {
+
+                    finish_calibration();
+
+                }
+
+            }
+
+            return;
+
+        }
+
+        uint16_t frame = ch32uf2_usb_hsi_frame();
+        uint16_t microframe = ((frame & 0x7ff) << 3) | (frame >> 13);
+
+        if ( frame != UINT16_MAX && microframe != calibration.last_microframe ) {
+
+            uint16_t delta = (microframe - calibration.last_microframe) & USBHS_MICROFRAME_MASK;
+            uint32_t elapsed = now - calibration.last_tick;
+            uint32_t expected = delta * HSI_TICKS_PER_MICROFRAME;
+
+            if ( !calibration.samples || delta > 16 || elapsed < expected * 3 / 4 || elapsed > expected * 5 / 4 ) {
+
+                calibration.first_tick = now;
+                calibration.samples = 1;
+
+            } else {
+
+                calibration.samples += delta;
+
+            }
+
+            calibration.last_microframe = microframe;
+            calibration.last_tick = now;
+
+            if ( calibration.samples > HSI_CALIBRATION_MICROFRAMES ) {
+
+                choose_trim(now, true);
+
+                return;
+
+            }
+
+        }
+
+        if ( (int32_t)(now - calibration.deadline) >= 0 ) {
+
+            choose_trim(now, false);
+
+        }
+
     }
 
-    // USB bus reset and bulk OUT can update calibration state from the ISR.
-    uint32_t status;
-    
-    __asm__ volatile ("csrrci %0, mstatus, 8" : "=r" (status) :: "memory");
+    void ch32uf2_usb_hsi_service(void) {
 
-    service_calibration();
+        if ( !calibration.active ) {
+            return;
+        }
 
-    if ( status & 8U ) {
-        __asm__ volatile ("csrsi mstatus, 8" ::: "memory");
+        // USB bus reset and bulk OUT can update calibration state from the ISR.
+        uint32_t status;
+
+        __asm__ volatile ("csrrci %0, mstatus, 8" : "=r" (status) :: "memory");
+
+        service_calibration();
+
+        if ( status & 8U ) {
+            __asm__ volatile ("csrsi mstatus, 8" ::: "memory");
+        }
+
     }
 
-}
+    void ch32uf2_usb_hsi_begin(void) {
 
-void ch32uf2_usb_hsi_begin(void) {
+        // A later bus reset can restart measurement after booting without a host.
+        calibration = (typeof(calibration)){0};
+        calibration.factory_trim = (RCC->CTLR & RCC_HSITRIM) >> HSI_TRIM_SHIFT;
+        calibration.trim = calibration.factory_trim;
+        calibration.best_trim = calibration.factory_trim;
+        calibration.center = calibration.factory_trim;
+        calibration.tried = 1UL << calibration.factory_trim;
+        calibration.best_error = UINT32_MAX;
+        calibration.deadline = funSysTick32() + 600U * HSI_TICKS_PER_FRAME;
+        calibration.active = true;
 
-    // A later bus reset can restart measurement after booting without a host.
-    calibration = (typeof(calibration)){0};
-    calibration.factory_trim = (RCC->CTLR & RCC_HSITRIM) >> HSI_TRIM_SHIFT;
-    calibration.trim = calibration.factory_trim;
-    calibration.best_trim = calibration.factory_trim;
-    calibration.center = calibration.factory_trim;
-    calibration.tried = 1UL << calibration.factory_trim;
-    calibration.best_error = UINT32_MAX;
-    calibration.deadline = funSysTick32() + 600U * HSI_TICKS_PER_FRAME;
-    calibration.active = true;
-
-}
-
-void ch32uf2_usb_hsi_bus_reset(void) {
-
-    if ( calibration.retry_on_reset ) {
-        ch32uf2_usb_hsi_begin();
-    } else {
-        calibration.samples = 0;
     }
 
-}
+    void ch32uf2_usb_hsi_bus_reset(void) {
 
-void ch32uf2_usb_hsi_bulk_reset(void) {
+        if ( calibration.retry_on_reset ) {
+            ch32uf2_usb_hsi_begin();
+        } else {
+            calibration.samples = 0;
+        }
 
-    calibration.bulk_out_pending = false;
+    }
 
-}
+    void ch32uf2_usb_hsi_bulk_reset(void) {
 
-bool ch32uf2_usb_hsi_hold_bulk_out(void) {
+        calibration.bulk_out_pending = false;
 
-    calibration.retry_on_reset = false;
-    calibration.bulk_out_pending = calibration.active;
-    
-    return calibration.active;
+    }
 
-}
+    bool ch32uf2_usb_hsi_hold_bulk_out(void) {
+
+        calibration.retry_on_reset = false;
+        calibration.bulk_out_pending = calibration.active;
+
+        return calibration.active;
+
+    }
+
+#endif
 
 #endif

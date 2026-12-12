@@ -29,7 +29,7 @@
     #define CH32UF2_FLASH_APP_START 0
 #endif
 
-#if defined(CH32H41x) || defined(CH32V20x) || defined(CH32V30x) || defined(CH32V467) || CH32UF2_CH5XX_LOADER
+#if defined(CH32H41x) || defined(CH32V20x) || defined(CH32V30x) || defined(CH32V467) || defined(CH32X315) || CH32UF2_CH5XX_LOADER
     #define CH32UF2_TEMPORARY_RESET_JUMP 1
 #endif
 
@@ -47,6 +47,8 @@
         #define CH32UF2_FAMILY_ID CH32UF2_FAMILY_CH32V4X7
     #elif defined(CH32X03x)
         #define CH32UF2_FAMILY_ID CH32UF2_FAMILY_CH32X03X
+    #elif defined(CH32X315)
+        #define CH32UF2_FAMILY_ID CH32UF2_FAMILY_CH32X3X5
     #elif CH32UF2_CH570_572
         #define CH32UF2_FAMILY_ID CH32UF2_FAMILY_CH570_572
     #elif CH32UF2_CH571_573

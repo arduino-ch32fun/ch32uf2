@@ -1,6 +1,6 @@
 #include "common.h"
 
-#if defined(CH32H417) || defined(CH32V467)
+#if defined(CH32H417) || defined(CH32V467) || defined(CH32X315)
 
 .section .init,"ax",@progbits
 .global InterruptVector
@@ -26,11 +26,16 @@ InterruptVector:
         .word .Ltrap
         .endr
         .word USBHS_IRQHandler       /* USBHS1, IRQ 83 */
-    #else
+    #elif defined(CH32V467)
         .rept 84
         .word .Ltrap
         .endr
         .word USBHS_IRQHandler       /* USBHS2, IRQ 85 */
+    #elif defined(CH32X315)
+        .rept 54
+        .word .Ltrap
+        .endr
+        .word USBHS_IRQHandler       /* USBHS, IRQ 55 */
     #endif
 
 .Lstart:

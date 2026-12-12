@@ -17,6 +17,8 @@
         #define CH32UF2_VOLUME_LABEL "32V467 UF2 "
     #elif defined(CH32X03x)
         #define CH32UF2_VOLUME_LABEL "32X03x UF2 "
+    #elif defined(CH32X315)
+        #define CH32UF2_VOLUME_LABEL "32X315 UF2 "
     #elif CH32UF2_CH5XX_LOADER
         #define CH32UF2_VOLUME_LABEL CH32UF2_PACKAGE " UF2 "
     #else
