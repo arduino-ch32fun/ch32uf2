@@ -3,10 +3,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "ch32fun.h"
-#include "ch32uf2_timing.h"
 #include "ch32uf2_marker.h"
+#include "ch32uf2_timing.h"
 
-#if defined(CH32X315)
+#if defined(CH32H41x) || defined(CH32X03x) || defined(CH32X315)
     #include "ch32uf2_reset_tap.h"
 #endif
 
@@ -32,11 +32,15 @@
 
     }
 
-    #if defined(CH32V20x) || defined(CH32V30x)
+    #if defined(CH32V20x) || defined(CH32V30x) || defined(CH32V467)
 
         static inline void ch32uf2_enable_backup(void) {
 
-            RCC->APB1PCENR |= RCC_APB1Periph_PWR | RCC_APB1Periph_BKP;
+            #if defined(CH32V467)
+                RCC->PB1PCENR |= RCC_PB1Periph_BKP | RCC_PB1Periph_PWR;
+            #else
+                RCC->APB1PCENR |= RCC_APB1Periph_BKP | RCC_APB1Periph_PWR;
+            #endif
             PWR->CTLR |= PWR_CTLR_DBP;
 
         }
@@ -53,7 +57,7 @@
 
         __disable_irq();
 
-        #if defined(CH32V20x) || defined(CH32V30x)
+        #if defined(CH32V20x) || defined(CH32V30x) || defined(CH32V467)
 
             ch32uf2_enable_backup();
             BKP->DATAR10 = 0xf016;
@@ -87,13 +91,12 @@
                 const uintptr_t request_address = 0x2017fff8UL;
             #elif defined(CH32X03x)
                 const uintptr_t request_address = 0x20004ff8UL;
-            #else
-                const uintptr_t request_address = (FLASH->OBR & CH32UF2_V467_SMALL_RAM_OPTION) ? CH32UF2_V467_SMALL_RAM_REQUEST_ADDRESS : CH32UF2_V467_REQUEST_ADDRESS;
             #endif
 
             volatile uint32_t* request = (volatile uint32_t*)request_address;
             request[0] = 0x32465554UL;
             request[1] = ~0x32465554UL;
+
         #endif
 
         #if defined(CH32H41x)
@@ -103,12 +106,14 @@
             FLASH->BOOT_MODEKEYR = FLASH_KEY1;
             FLASH->BOOT_MODEKEYR = FLASH_KEY2;
             FLASH->STATR = (FLASH->STATR & ~0x30UL) | FLASH_STATR_BOOT_MODE;
+
         #elif defined(CH32X03x)
 
             FLASH->BOOT_MODEKEYR = FLASH_KEY1;
             FLASH->BOOT_MODEKEYR = FLASH_KEY2;
             FLASH->STATR = FLASH_STATR_BOOT_MODE;
             RCC->RSTSCKR |= 0x01000000UL;
+
         #endif
 
         __asm__ volatile ("fence iorw, iorw" ::: "memory");
@@ -117,18 +122,19 @@
 
             PFIC->CFGR = 0xbeef0080;
 
-            for (;;) {
-            }
+            for (;;) { }
+
         #else
 
             NVIC_SystemReset();
 
             return true;
+
         #endif
 
     }
 
-// Call on every startup. V467 must call before SystemInit; X315 calls after it.
+    // Call on every startup after SystemInit and before starting application USB.
     static inline void ch32uf2_init(void) {
 
         if ( !ch32uf2_installed() ) {
@@ -137,7 +143,7 @@
 
         }
 
-        #if defined(CH32V20x) || defined(CH32V30x)
+        #if defined(CH32V20x) || defined(CH32V30x) || defined(CH32V467)
 
             ch32uf2_enable_backup();
 
@@ -151,6 +157,10 @@
 
                 __disable_irq();
 
+                #if defined(CH32V467)
+                    BKP->DATAR10 = 0xf016;
+                #endif
+
                 SysTick->CTLR = 0;
                 __asm__ volatile ("li t0, 0x1fff8000\njr t0" ::: "t0", "memory");
 
@@ -163,22 +173,8 @@
             Delay_Ms(CH32UF2_DOUBLE_TAP_MS);
 
             BKP->DATAR10 = 0;
-        #elif defined(CH32V467)
 
-            uintptr_t pc;
-            __asm__ volatile ("auipc %0, 0" : "=r" (pc));
-            // The loader returns via physical CodeFlash. Dispatch only from its
-            // reset alias so returning to the application cannot re-enter UF2.
-
-            if ( pc < 0x08000000UL ) {
-
-                __disable_irq();
-                __asm__ volatile ("li t0, 0x1fff8000\njr t0" ::: "t0", "memory");
-
-                __builtin_unreachable();
-
-            }
-        #elif defined(CH32X315)
+        #else
 
             bool armed;
 
@@ -189,38 +185,6 @@
             if ( armed ) {
                 Delay_Ms(CH32UF2_DOUBLE_TAP_MS);
                 ch32uf2_reset_tap_end();
-            }
-        #else
-
-            static volatile uint32_t tap[2] __attribute__((section(".noinit")));
-            const uint32_t magic = 0x44544632UL;
-            const uint32_t flags = RCC->RSTSCKR;
-            const bool warm_reset = !(flags & RCC_PORRSTF) && (flags & (RCC_PINRSTF | RCC_SFTRSTF));
-            RCC->RSTSCKR |= RCC_RMVF;
-
-            if ( warm_reset && tap[0] == magic && tap[1] == ~magic ) {
-
-                tap[0] = tap[1] = 0;
-
-                if ( ch32uf2_enter() ) {
-
-                    __builtin_unreachable();
-
-                }
-
-            }
-
-            tap[0] = tap[1] = 0;
-
-            if ( warm_reset ) {
-
-                tap[0] = magic;
-                tap[1] = ~magic;
-
-                Delay_Ms(CH32UF2_DOUBLE_TAP_MS);
-
-                tap[0] = tap[1] = 0;
-
             }
         #endif
 
@@ -414,7 +378,7 @@
     static inline void ch32uf2_init(void) {
 
     }
-    
+
 #elif (defined(CH571_CH573) && (MCU_PACKAGE == 3 || defined(CH573))) || defined(CH582_CH583) || defined(CH584_CH585) || defined(CH591_CH592)
 
     static inline uint32_t ch32uf2_read_marker(void) {

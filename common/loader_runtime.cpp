@@ -25,10 +25,8 @@ uint32_t loaderMillis() {
 
 extern "C" void loader_main() {
 
-    #if defined(CH32X315)
-        // Entry into UF2 closes the application double-tap window.
-        RCC->RSTSCKR |= RCC_RMVF;
-    #endif
+    // Entry into UF2 closes any application double-tap window.
+    RCC->RSTSCKR |= RCC_RMVF;
 
     #if defined(CH32V467)
         ch32v4x7_clock_init();

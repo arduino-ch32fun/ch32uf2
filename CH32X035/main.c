@@ -723,6 +723,7 @@ int main(void) {
     }
 
     request[0] = request[1] = 0;
+    RCC->RSTSCKR |= RCC_RMVF;
 
     start_usb();
 

@@ -25,7 +25,7 @@ h417_uf2_entry:
 3:
     /* A second reset inside the window enters the loader. A distinct magic
      * keeps an application-requested reset independent of double tapping.
-     * SRAM is deliberately excluded from both images' linker allocations. */
+     * The request is consumed before C startup uses the application stack. */
     li t3, 0x44544632
     bne t1, t3, 1f
     not t3, t3
@@ -60,6 +60,13 @@ h417_uf2_entry:
     sw zero, 0(t3)
     sw zero, 4(t3)
     fence iorw, iorw
+    /* The remap reset must not carry PINRSTF into the application's reset
+     * detector, which would mistake this handoff for a second tap. */
+    li t0, 0x40021028
+    lw t1, 0(t0)
+    li t2, 0x01000000
+    or t1, t1, t2
+    sw t1, 0(t0)
     /* Switch the zero alias to application flash with a system reset. The
      * application is linked at zero, so a direct jump is insufficient. */
     li t0, 0x40022000

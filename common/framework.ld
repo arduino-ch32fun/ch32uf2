@@ -13,7 +13,7 @@ MEMORY
     ITCM (xrw) : ORIGIN = 0x200a0000, LENGTH = DEFINED(__ch32uf2_h417) ? 128K : 0
     DTCM (xrw) : ORIGIN = 0x200c0000, LENGTH = DEFINED(__ch32uf2_h417) ? 256K : 0
     RAM (xrw) : ORIGIN = DEFINED(__ch32uf2_h417) ? 0x20100000 : 0x20000000,
-                LENGTH = DEFINED(__ch32uf2_h417) ? 512K - 8 : DEFINED(__ch32uf2_x315) ? 64K - 16 : 136K - 16
+                LENGTH = DEFINED(__ch32uf2_h417) ? 512K - 8 : DEFINED(__ch32uf2_x315) ? 64K - 16 : 136K
 }
 
 ASSERT(DEFINED(__ch32uf2_h417) + DEFINED(__ch32uf2_v467) + DEFINED(__ch32uf2_x315) == 1,
