@@ -28,6 +28,7 @@ MODELS = {
     "CH583",
     "CH584",
     "CH585",
+    "CH592",
 }
 
 # These are separate silicon or have no bonded USB data pins.
@@ -88,6 +89,9 @@ def memory(chip, model):
     if model == "CH585":
         return 448, 128, 0
 
+    if model == "CH592":
+        return 448, 26, 0
+
     raise ValueError(f"No loader memory configuration for {chip}")
 
 
@@ -146,7 +150,7 @@ def controllers(chip, model, package):
             ("hs", {"PB12", "PB13"} <= bonded),
         ) if available)
 
-    if model in ("CH573", "CH582", "CH583", "CH584", "CH585"):
+    if model in ("CH573", "CH582", "CH583", "CH584", "CH585", "CH592"):
         return ("fs",) if {"UD+", "UD-"} <= signals else ()
 
     return ("fs",) if {"UDM", "UDP"} <= signals else ()

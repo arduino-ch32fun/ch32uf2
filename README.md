@@ -24,7 +24,7 @@ The table covers families with native USB device hardware. Hardware results appl
 | CH581 / CH582 / CH583                     | CH582F and CH583M tested on FS. CH581 pending.                                                |
 | CH584 / CH585                             | CH584F tested on FS; CH585M tested on FS and HS.                                                               |
 | CH586 / CH587                             | Pending.                                                                                      |
-| CH591 / CH592                             | Pending.                                                                                      |
+| CH591 / CH592                             | CH592F tested on FS. CH592A/D/X builds available; hardware tests pending. CH591 pending.                                                                                      |
 | CH595                                     | Pending.                                                                                      |
 | CH643                                     | Pending.                                                                                      |
 
@@ -92,6 +92,23 @@ checkpoint, not every possible power-loss instant. CH584F was retested on
 2026-12-11 with the current shared startup using the unmodified PlatformIO
 `tool-minichlink` executable. Its previous UF2 bootloader was backed up before
 installation, and the installed bootloader was verified again after testing.
+
+CH592F was tested on FS through the USB sniffer on 2026-12-11, using the
+32 MHz crystal and a 24 MHz CPU clock. Two full 448 KiB application images
+passed on-device CRC32 checks. 1200-baud CDC entry, recovery after a power cut
+at 896 of 1,792 UF2 blocks, and a complete replacement upload passed. Single
+reset returned to the application; two resets within 500 ms entered UF2.
+Physical reset tests used a temporarily reset-enabled configuration. The final
+boot-region readback matched the rebuilt image, and the original option page
+was restored and verified. Captures are retained with the local validation
+artifacts; Wireshark reported PID-sequence errors, so these functional passes
+do not establish an error-free USB trace.
+
+On CH592, debug access requires `CFG_RESET_EN=0`, `CFG_DEBUG_EN=1`, and
+`CFG_ROM_READ=1` (datasheet section 2.3.1). Enabling external reset disables
+debug access. Installation preserves the existing options. For development,
+keep debug enabled and use 1200-baud entry; physical double-reset entry requires
+the external-reset option. Preserve the complete option page when changing it.
 
 Select `--target CH585M --variant hs` for the PB12/PB13 HS port or
 `--variant fs` for the PB10/PB11 FS port. The GUI offers the same variants.

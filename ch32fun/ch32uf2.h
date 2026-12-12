@@ -376,7 +376,7 @@
 
     }
     
-#elif (defined(CH571_CH573) && (MCU_PACKAGE == 3 || defined(CH573))) || defined(CH582_CH583) || defined(CH584_CH585)
+#elif (defined(CH571_CH573) && (MCU_PACKAGE == 3 || defined(CH573))) || defined(CH582_CH583) || defined(CH584_CH585) || defined(CH591_CH592)
 
     static inline uint32_t ch32uf2_read_marker(void) {
 

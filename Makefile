@@ -120,12 +120,13 @@ $(foreach target,$(x035_targets),$(eval $(call x035_loader,$(target))))
 # Optimize the CH5xx loader before the final link so the system-region limit
 # applies to the native code.
 ch58x_targets := $(filter ch582% ch583% ch584% ch585%,$(TARGETS))
-ch5xx_physical_targets := $(filter ch573%,$(TARGETS)) $(ch58x_targets)
+ch59x_targets := $(filter ch592%,$(TARGETS))
+ch5xx_physical_targets := $(filter ch573%,$(TARGETS)) $(ch58x_targets) $(ch59x_targets)
 ch5xx_targets := $(filter ch570% ch572%,$(TARGETS)) $(ch5xx_physical_targets)
 ch58x_chip_flags = $(if $(filter ch582%,$(1)),-DCH582 -DMCU_PACKAGE=2,$(if $(filter ch583%,$(1)),-DCH583 -DMCU_PACKAGE=3,$(if $(filter ch584%,$(1)),-DCH584 -DMCU_PACKAGE=4,-DCH585 -DMCU_PACKAGE=5)))
 ch5xx_flags = $(common_flags) -DCH32UF2_FREESTANDING -Oz -msave-restore -mshorten-memrefs \
     -march=$(if $(filter-out ch584% ch585%,$(filter $(1),$(ch5xx_physical_targets))),rv32imac_zicsr_zifencei,rv32imc_zba_zbb_zbs_zicsr_zifencei) \
-    $(if $(filter $(1),$(ch58x_targets)),-DCH58x $(call ch58x_chip_flags,$(1)),-DCH57x $(if $(filter ch573%,$(1)),-DCH573 -DMCU_PACKAGE=$(if $(filter ch573q,$(1)),1,3),$(if $(filter ch570%,$(1)),-DCH570 -DMCU_PACKAGE=0,-DCH572 -DMCU_PACKAGE=2))) \
+    $(if $(filter $(1),$(ch59x_targets)),-DCH59x -DCH592 -DMCU_PACKAGE=2,$(if $(filter $(1),$(ch58x_targets)),-DCH58x $(call ch58x_chip_flags,$(1)),-DCH57x $(if $(filter ch573%,$(1)),-DCH573 -DMCU_PACKAGE=$(if $(filter ch573q,$(1)),1,3),$(if $(filter ch570%,$(1)),-DCH570 -DMCU_PACKAGE=0,-DCH572 -DMCU_PACKAGE=2)))) \
     $(if $(filter hs,$($(1)_port)),-DCH32UF2_USB_HS=1) -ICH5xx -Icommon $($(1)_flags)
 ch5xx_sources := $(filter-out common/boards.c,$(classic_sources)) CH5xx/boards.c CH5xx/startup_CH5xx.S common/memory.c common/usb_backend_fs.c common/usb_backend_hsd.c $(CH32FUN)/ch32fun.c
 ch5xx_objects = $(addprefix $(WORK_DIR)/$(1)/,$(addsuffix .o,$(notdir $(ch5xx_sources))))

@@ -2,7 +2,7 @@
 
 #if CH32UF2_CH5XX_LOADER
 
-// CH57x and CH58x share the CodeFlash word protocol.
+// CH57x, CH58x and CH59x share the CodeFlash word protocol.
 
 #include "board_api.h"
 #include "../ch32fun/ch32uf2_timing.h"

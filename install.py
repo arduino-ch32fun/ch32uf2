@@ -38,7 +38,7 @@ class Target:
             return 3328
         if self.family in ("CH570", "CH572"):
             return 8192
-        if self.family in ("CH573", "CH582", "CH583", "CH584", "CH585"):
+        if self.family in ("CH573", "CH582", "CH583", "CH584", "CH585", "CH592"):
             return 24 * 1024
         return 28 * 1024
 
@@ -143,7 +143,7 @@ def commands(target, executable, image, backup, readback, programmer=None, seria
         base += ["-l", serial]
 
     # CH57x must execute its boot ROM programming path. -U is a CH32 register operation.
-    ch5xx = target.family in ("CH570", "CH572", "CH573", "CH582", "CH583", "CH584", "CH585")
+    ch5xx = target.family in ("CH570", "CH572", "CH573", "CH582", "CH583", "CH584", "CH585", "CH592")
     prepare = ["-B"] if ch5xx else ["-A"]
 
     if not ch5xx and target.family != "CH32V467":
