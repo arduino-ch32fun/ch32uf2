@@ -120,46 +120,43 @@ namespace {
 
     bool prepareUsbClock() {
 
-        uint32_t reference;
+        uint32_t reference = RCC_USBHSPLLCLK_20M;
+        uint32_t source = RCC_USBHSPLLSRC_HSI;
 
-        switch (CH32UF2_V467_HSE) {
+        #if FUNCONF_USE_HSE
 
-            case 20000000:
-                reference = RCC_USBHSPLLCLK_20M;
-                break;
+            switch (CH32UF2_V467_HSE) {
 
-            case 24000000:
-                reference = RCC_USBHSPLLCLK_24M;
-                break;
+                case 20000000:
+                    reference = RCC_USBHSPLLCLK_20M;
+                    break;
 
-            case 25000000:
-                reference = RCC_USBHSPLLCLK_25M;
-                break;
+                case 24000000:
+                    reference = RCC_USBHSPLLCLK_24M;
+                    break;
 
-            case 32000000:
-                reference = RCC_USBHSPLLCLK_32M;
-                break;
+                case 25000000:
+                    reference = RCC_USBHSPLLCLK_25M;
+                    break;
 
-            default:
+                case 32000000:
+                    reference = RCC_USBHSPLLCLK_32M;
+                    break;
+
+                default:
+                    return false;
+
+            }
+
+            RCC->CTLR |= RCC_HSEON;
+
+            if (!waitForClock(RCC_HSERDY)) {
                 return false;
+            }
 
-        }
+            source = RCC_USBHSPLLSRC_HSE;
 
-        RCC->CTLR |= RCC_HSEON;
-        uint32_t source = RCC_USBHSPLLSRC_HSE;
-
-        if (!waitForClock(RCC_HSERDY)) {
-
-            #if FUNCONF_USE_HSE || CH32UF2_USB_HSD_FORCE_FS
-                return false;
-            #else
-
-                source = RCC_USBHSPLLSRC_HSI;
-                reference = RCC_USBHSPLLCLK_20M;
-
-            #endif
-
-        }
+        #endif
 
         constexpr uint32_t clockSelection = RCC_USBHSPLLSRC | RCC_USBHSPLLCLK;
         RCC->CFGR2 = (RCC->CFGR2 & ~clockSelection) | source | reference;

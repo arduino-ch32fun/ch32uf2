@@ -266,26 +266,9 @@ extern "C" void board_finish_upload() {
 
 static bool prepareUsbClock() {
 
-    // USBFS divides the USB PLL by ten. USBHS prefers the 25 MHz crystal
-    // and can calibrate the internal 25 MHz reference when it is absent.
+    // USBFS divides the USB PLL by ten; both ports use the internal reference.
     const uint32_t pllMask = RCC_USBHSPLLSRC | RCC_USBHSPLL_REFSEL | RCC_USBHSPLL_IN_DIV;
-    uint32_t pllSource = RCC_USBHSPLLSRC_HSI;
-
-    if ( CH32UF2_USB_HS || FUNCONF_USE_HSE ) {
-
-        const uint32_t start = loaderMillis();
-        RCC->CTLR |= RCC_HSEON;
-
-        while ( !(RCC->CTLR & RCC_HSERDY) && loaderMillis() - start < 100 ) {
-        }
-
-        if ( RCC->CTLR & RCC_HSERDY ) {
-            pllSource = RCC_USBHSPLLSRC_HSE;
-        } else if ( FUNCONF_USE_HSE ) {
-            return false;
-        }
-
-    }
+    const uint32_t pllSource = RCC_USBHSPLLSRC_HSI;
 
     const uint32_t start = loaderMillis();
 
