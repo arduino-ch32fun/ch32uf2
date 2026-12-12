@@ -1,4 +1,4 @@
-#if defined(CH32H417) || defined(CH32V467) || defined(CH32X315) || defined(CH32UF2_FREESTANDING)
+#if defined(CH32H417) || defined(CH32UF2_FREESTANDING) || defined(CH32V467) || defined(CH32X315)
 
 #include <string.h>
 

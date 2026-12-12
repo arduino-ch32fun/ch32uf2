@@ -22,11 +22,12 @@ static inline __attribute__((always_inline)) bool ch32FlashFastWait(uint32_t bus
 
     }
 
-#ifdef FLASH_STATR_PGERR
-    return !(FLASH->STATR & (FLASH_STATR_WRPRTERR | FLASH_STATR_PGERR));
-#else
-    return !(FLASH->STATR & FLASH_STATR_WRPRTERR);
-#endif
+    #ifdef FLASH_STATR_PGERR
+        return !(FLASH->STATR & (FLASH_STATR_WRPRTERR | FLASH_STATR_PGERR));
+    #else
+        return !(FLASH->STATR & FLASH_STATR_WRPRTERR);
+    #endif
+
 }
 
 // The caller owns the flash transaction, unlocks both locks, and clears any

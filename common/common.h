@@ -60,7 +60,7 @@
     #define CH32UF2_COMMON_MAIN 1
 #endif
 
-#if CH32UF2_COMMON_MAIN || defined(CH32H417) || defined(CH32V467) || defined(CH32UF2_BOARD_CONFIG) || defined(CH32X315)
+#if CH32UF2_COMMON_MAIN || defined(CH32H417) || defined(CH32UF2_BOARD_CONFIG) || defined(CH32V467) || defined(CH32X315)
     #define CH32UF2_SHARED_USB 1
 #endif
 
@@ -72,38 +72,38 @@
 
     #if defined(CH32H417) || defined(CH32X315)
 
-        #define CH32UF2_USB_HSD_REGISTERS USBHSD
         #define CH32UF2_USB_HSD_IRQ USBHS_IRQn
-
-    #elif defined(CH585)
-
-        #define CH32UF2_USB_HSD_REGISTERS ((USBHSD_TypeDef *)0x40009000)
-        #define CH32UF2_USB_HSD_IRQ USB2_DEVICE_IRQn
-        #define CH32UF2_USB_DMA_MASK 0x1ffffUL
+        #define CH32UF2_USB_HSD_REGISTERS USBHSD
 
     #elif defined(CH32V467)
 
-        #if defined(CH32UF2_USB_SPEED_fs) || defined(CH32UF2_USB_SPEED_FS)
+        #if defined(CH32UF2_USB_SPEED_FS) || defined(CH32UF2_USB_SPEED_fs)
             #define CH32UF2_USB_HSD_FORCE_FS 1
         #endif
 
         #if CH32UF2_V467_USB_PORT == 1
 
-            #define CH32UF2_USB_HSD_REGISTERS USBHS1D
-            #define CH32UF2_USB_HSD_IRQ USBHS1_IRQn
             #define CH32UF2_USB_CLOCK_GATE RCC_HBPeriph_USBHS1
+            #define CH32UF2_USB_HSD_IRQ USBHS1_IRQn
+            #define CH32UF2_USB_HSD_REGISTERS USBHS1D
             #define CH32UF2_USB_UTMI_GATE RCC_UTMI1ON
 
         #elif CH32UF2_V467_USB_PORT == 2
 
-            #define CH32UF2_USB_HSD_REGISTERS USBHS2D
-            #define CH32UF2_USB_HSD_IRQ USBHS2_IRQn
             #define CH32UF2_USB_CLOCK_GATE RCC_HBPeriph_USBHS2
+            #define CH32UF2_USB_HSD_IRQ USBHS2_IRQn
+            #define CH32UF2_USB_HSD_REGISTERS USBHS2D
             #define CH32UF2_USB_UTMI_GATE RCC_UTMI2ON
 
         #else
             #error Select V467 USB port 1 or 2
         #endif
+
+    #elif defined(CH585)
+
+        #define CH32UF2_USB_DMA_MASK 0x1ffffUL
+        #define CH32UF2_USB_HSD_IRQ USB2_DEVICE_IRQn
+        #define CH32UF2_USB_HSD_REGISTERS ((USBHSD_TypeDef *)0x40009000)
 
     #endif
     
