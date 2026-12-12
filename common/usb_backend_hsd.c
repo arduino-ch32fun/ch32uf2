@@ -46,7 +46,9 @@ void ch32uf2_usb_hw_ep0_in(const void* data, uint16_t length) {
 
 void ch32uf2_usb_hw_ep0_out(void) {
 
-    registers->UEP0_RX_CTRL = USBHS_UEP_R_TOG_DATA1 | USBHS_UEP_R_RES_ACK;
+    // Rearming after status-IN must not clear a newly arrived SETUP.
+    // R_DONE is cleared by writing zero when service_control_out consumes it.
+    registers->UEP0_RX_CTRL = USBHS_UEP_R_DONE | USBHS_UEP_R_TOG_DATA1 | USBHS_UEP_R_RES_ACK;
 
 }
 
